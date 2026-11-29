@@ -493,3 +493,15 @@ test("Numéros importants : appeler ou WhatsApp en un appui, la famille seulemen
   await expect(page.locator(".ct")).toHaveCount(2);          // pas les numéros de la famille
   await expect(page.getByText("Papa de la mariée")).toHaveCount(0);
 });
+
+test("Wizz de rappel automatique : ⏰, le lieu, et un seul bouton « C'est noté »", async ({ page }) => {
+  await page.goto("/?code=temoin");
+  await expect(page.getByText("Salut")).toBeVisible();
+  await page.evaluate(() => { window.DEMO.wizz = [{ pour: "Témoin 1", de: "Rappel", auto: true, message: "Dans 1 h (09h00) : Coiffure Louise\n📍 Chambre des filles" }]; });
+  await page.evaluate(() => verifierWizz());
+  await expect(page.locator("#wizz")).toContainText("Rappel");
+  await expect(page.locator("#wizz .wz-ou")).toContainText("Chambre des filles");
+  await expect(page.locator("#wizz [data-wizz-rep]")).toHaveCount(1);
+  await page.click("#wizz [data-wizz-rep]");
+  await expect(page.locator("#wizz")).toBeHidden();
+});

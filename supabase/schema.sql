@@ -460,7 +460,7 @@ begin
   select * into m from personnes where code = p_code;
   if not found then return null; end if;
   return jsonb_build_object(
-    'recus', coalesce((select jsonb_agg(jsonb_build_object('id', w.id, 'de', w.de, 'photo', d.photo, 'message', w.message, 'cree_le', w.cree_le) order by w.cree_le)
+    'recus', coalesce((select jsonb_agg(jsonb_build_object('id', w.id, 'de', w.de, 'photo', d.photo, 'message', w.message, 'cree_le', w.cree_le, 'auto', w.de_id is null) order by w.cree_le)
                        from wizz w left join personnes d on d.id = w.de_id
                        where w.pour_id = m.id and w.vu_le is null and w.cree_le > now() - interval '3 hours'), '[]'::jsonb),
     'reponses', coalesce((select jsonb_agg(jsonb_build_object('id', w.id, 'qui', p.prenom, 'reponse', w.reponse, 'message', w.message) order by w.vu_le)
@@ -554,7 +554,7 @@ begin
     body := jsonb_build_object(
       'vapid', jsonb_build_object('pub', cfg.pub, 'priv', cfg.priv, 'subject', cfg.subject),
       'subs', abonnes, 'urgency', 'high',
-      'payload', jsonb_build_object('title', '⚡ WIZZ de ' || new.de, 'body', new.message, 'tag', 'wizz-' || new.id, 'url', cfg.subject)),
+      'payload', jsonb_build_object('title', case when new.de_id is null then '⏰ ' || new.de else '⚡ WIZZ de ' || new.de end, 'body', new.message, 'tag', 'wizz-' || new.id, 'url', cfg.subject)),
     headers := '{"Content-Type": "application/json"}'::jsonb,
     timeout_milliseconds := 10000);
   return new;
@@ -708,6 +708,10 @@ end $$;
 
 -- Les rappels automatiques : 10 min avant chaque moment ou tâche, la personne concernée reçoit une notification.
 -- Lancé chaque minute par pg_cron (voir plus bas). Chaque rappel n'est envoyé qu'une fois.
+-- Wizz de rappel automatique (ex. « Dans 1 h : coiffure ») : combien de minutes avant, et pour qui
+alter table moments add column if not exists wizz_minutes int;
+alter table moments add column if not exists wizz_pour text[] not null default '{}';
+
 create or replace function envoyer_rappels()
 returns int language plpgsql security definer set search_path = public as $$
 declare maintenant timestamp := now() at time zone 'Europe/Paris'; jj date; r record; n int := 0;
@@ -730,6 +734,22 @@ begin
     insert into rappels_envoyes (cle) values (r.cle);
     n := n + 1;
     if r.subs is not null then perform notifier(r.subs, r.titre, r.corps, 'rappel-' || r.cle, true); end if;
+  end loop;
+  -- Les wizz de rappel : l'écran tremble chez la personne (et son téléphone sonne), X minutes avant son moment
+  for r in
+    select 'w' || x.id || '-' || p.id as cle, p.id as pid,
+           left('Dans ' || case when x.wizz_minutes % 60 = 0 then (x.wizz_minutes / 60) || ' h' else x.wizz_minutes || ' min' end
+                || ' (' || to_char(x.debut, 'HH24"h"MI') || ') : ' || x.titre, 120)
+             || case when x.lieu is not null then E'\n📍 ' || left(x.lieu, 15) else '' end as msg
+    from moments x join personnes p on concerne(x.wizz_pour, p.role, p.prenom, p.groupes)
+    where x.wizz_minutes is not null and cardinality(x.wizz_pour) > 0
+      and (x.jour + x.debut) > maintenant
+      and (x.jour + x.debut) - make_interval(mins => x.wizz_minutes) <= maintenant
+  loop
+    if exists (select 1 from rappels_envoyes where cle = r.cle) then continue; end if;
+    insert into rappels_envoyes (cle) values (r.cle);
+    insert into wizz (de, de_id, pour_id, message) values ('Rappel', null, r.pid, r.msg);
+    n := n + 1;
   end loop;
   return n;
 end $$;

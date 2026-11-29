@@ -127,15 +127,15 @@ function afficherWizz() {
   const photoDe = avatar({ prenom: w.de, photo: w.photo }, 64);   // avatar() échappe lui-même
   const [texteSeul, lieu] = String(w.message).split("\n📍 ");
   ov.innerHTML = `<div class="wz-boite">
-      <p class="wz-eclair" aria-hidden="true">⚡</p>
-      <p class="wz-de">${photoDe}<span>WIZZ de <b>${esc(w.de)}</b></span></p>
+      <p class="wz-eclair" aria-hidden="true">${w.auto ? "⏰" : "⚡"}</p>
+      ${w.auto ? `<p class="wz-de"><span><b>Rappel</b></span></p>` : `<p class="wz-de">${photoDe}<span>WIZZ de <b>${esc(w.de)}</b></span></p>`}
       <p class="wz-texte">${esc(texteSeul)}</p>
       ${lieu ? `<p class="wz-ou">📍 ${esc(lieu)}</p>` : ""}
       <p class="petit">${esc(heure)}</p>
-      <div class="wz-reponses">
+      <div class="wz-reponses">${w.auto ? `<button type="button" class="btn plein" data-wizz-rep="C'est noté 👍">C'est noté 👍</button>` : `
         <button type="button" class="btn plein" data-wizz-rep="J'arrive 🏃">J'arrive 🏃</button>
         <button type="button" class="btn" data-wizz-rep="Pas dispo ✋">Pas dispo ✋</button>
-        <button type="button" class="btn" data-wizz-rep="Vu 👍">Vu 👍</button>
+        <button type="button" class="btn" data-wizz-rep="Vu 👍">Vu 👍</button>`}
       </div>
     </div>`;
   ov.hidden = false; document.documentElement.classList.add("plein-ecran");
