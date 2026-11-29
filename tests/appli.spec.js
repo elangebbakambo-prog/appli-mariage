@@ -505,3 +505,17 @@ test("Wizz de rappel automatique : ⏰, le lieu, et un seul bouton « C'est not�
   await page.click("#wizz [data-wizz-rep]");
   await expect(page.locator("#wizz")).toBeHidden();
 });
+
+test("« Es-tu dispo ? » : la question en wizz, et qui est dispo dans le programme", async ({ page }) => {
+  await page.goto("/?code=temoin");
+  await expect(page.getByText("Salut")).toBeVisible();
+  await page.evaluate(() => { window.DEMO.wizz = [{ pour: "Témoin 1", de: "Question", auto: true, dispo: true, message: "Es-tu dispo 17/12 à 16h30 pour : Charger le camion ?\n📍 Chez Sobehk" }]; });
+  await page.evaluate(() => verifierWizz());
+  await expect(page.locator("#wizz")).toContainText("Es-tu dispo ?");
+  await expect(page.locator("#wizz [data-wizz-rep]")).toHaveText(["✅ Je suis dispo", "❌ Pas dispo"]);
+  await page.click('#wizz [data-wizz-rep="✅ Je suis dispo"]');
+  await expect(page.locator("#wizz")).toBeHidden();
+  await page.evaluate(() => { data.moments[0].dispo_pour = ["Garçons"]; data.moments[0].dispos = ["Isma", "Témoin 1"]; data.moments[0].ma_dispo = true; dessiner(); });
+  await expect(page.locator(".dispos").first()).toContainText("Tu as dit que tu étais dispo");
+  await expect(page.locator(".dispos").first()).toContainText("Isma, Témoin 1");
+});

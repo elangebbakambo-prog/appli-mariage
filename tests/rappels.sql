@@ -22,3 +22,25 @@ do $$ declare n int; w wizz; begin
   n := envoyer_rappels(); if n <> 0 then raise exception 'ÉCHEC : le wizz de rappel part deux fois'; end if;
   raise notice '✅ Wizz de rappel OK';
 end $$;
+
+-- « Es-tu dispo ? » : question aux 2 témoins, l'un dit oui, l'autre non ; seul celui qui a dit oui a ses rappels
+insert into moments (jour, debut, titre, lieu, pour, dispo_pour) values ('2030-03-10', '16:30', 'Charger le camion test', 'Chez Sobehk', '{Team}', '{Témoin 1,Témoin 2}');
+do $$ declare n int; q1 bigint; q2 bigint; e jsonb; begin
+  if envoyer_rappels('2030-03-08 02:00') <> 0 then raise exception 'ÉCHEC : question « dispo ? » envoyée la nuit'; end if;
+  n := envoyer_rappels('2030-03-08 12:00'); if n <> 2 then raise exception 'ÉCHEC : 2 questions « dispo ? » attendues, % envoyées', n; end if;
+  if envoyer_rappels('2030-03-08 12:05') <> 0 then raise exception 'ÉCHEC : la question « dispo ? » part deux fois'; end if;
+  select id into q1 from wizz where moment_cle is not null and pour_id = (select id from personnes where prenom = 'Témoin 1');
+  select id into q2 from wizz where moment_cle is not null and pour_id = (select id from personnes where prenom = 'Témoin 2');
+  if not exists (select 1 from jsonb_array_elements(mes_wizz((select code from personnes where prenom = 'Témoin 1'))->'recus') x where (x->>'id')::bigint = q1 and (x->>'dispo')::boolean) then raise exception 'ÉCHEC : la question n''arrive pas comme question'; end if;
+  perform repondre_wizz((select code from personnes where prenom = 'Témoin 1'), q1, '✅ Je suis dispo');
+  perform repondre_wizz((select code from personnes where prenom = 'Témoin 2'), q2, '❌ Pas dispo');
+  e := mon_espace((select code from personnes where prenom = 'Témoin 1'));
+  if (select x->'dispos' from jsonb_array_elements(e->'moments') x where x->>'titre' = 'Charger le camion test') <> '["Témoin 1"]'::jsonb then
+    raise exception 'ÉCHEC : liste des dispos : %', (select x->'dispos' from jsonb_array_elements(e->'moments') x where x->>'titre' = 'Charger le camion test'); end if;
+  if envoyer_rappels('2030-03-09 12:00') <> 0 then raise exception 'ÉCHEC : question ou rappel en trop'; end if;
+  n := envoyer_rappels('2030-03-09 16:31'); if n <> 1 then raise exception 'ÉCHEC : 1 rappel la veille attendu, % envoyés', n; end if;
+  n := envoyer_rappels('2030-03-10 15:31'); if n <> 1 then raise exception 'ÉCHEC : 1 rappel 1 h avant attendu, % envoyés', n; end if;
+  if exists (select 1 from wizz where de = 'Rappel' and message like '%camion test%' and pour_id = (select id from personnes where prenom = 'Témoin 2')) then
+    raise exception 'ÉCHEC : celui qui n''est pas dispo reçoit un rappel'; end if;
+  raise notice '✅ Questions « dispo ? » OK';
+end $$;

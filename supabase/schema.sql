@@ -135,7 +135,11 @@ begin
     'invite', (select valeur from reglages where cle = 'code_invites'),
 
     'moments', coalesce((
-      select jsonb_agg(to_jsonb(x) order by x.jour, x.debut, x.id)
+      select jsonb_agg(to_jsonb(x) || case when cardinality(x.dispo_pour) > 0 then jsonb_build_object(
+               'dispos', (select coalesce(jsonb_agg(p.prenom order by d.le), '[]'::jsonb) from dispos d join personnes p on p.id = d.personne_id
+                          where d.moment_cle = moment_cle(x.jour, x.debut, x.titre) and d.dispo),
+               'ma_dispo', (select d.dispo from dispos d where d.moment_cle = moment_cle(x.jour, x.debut, x.titre) and d.personne_id = m.id))
+             else '{}'::jsonb end order by x.jour, x.debut, x.id)
       from moments x
       where m.admin or concerne(x.pour, m.role, m.prenom, m.groupes)), '[]'::jsonb),
 
@@ -460,9 +464,9 @@ begin
   select * into m from personnes where code = p_code;
   if not found then return null; end if;
   return jsonb_build_object(
-    'recus', coalesce((select jsonb_agg(jsonb_build_object('id', w.id, 'de', w.de, 'photo', d.photo, 'message', w.message, 'cree_le', w.cree_le, 'auto', w.de_id is null) order by w.cree_le)
+    'recus', coalesce((select jsonb_agg(jsonb_build_object('id', w.id, 'de', w.de, 'photo', d.photo, 'message', w.message, 'cree_le', w.cree_le, 'auto', w.de_id is null, 'dispo', w.moment_cle is not null) order by w.cree_le)
                        from wizz w left join personnes d on d.id = w.de_id
-                       where w.pour_id = m.id and w.vu_le is null and w.cree_le > now() - interval '3 hours'), '[]'::jsonb),
+                       where w.pour_id = m.id and w.vu_le is null and (w.cree_le > now() - interval '3 hours' or w.moment_cle is not null)), '[]'::jsonb),
     'reponses', coalesce((select jsonb_agg(jsonb_build_object('id', w.id, 'qui', p.prenom, 'reponse', w.reponse, 'message', w.message) order by w.vu_le)
                           from wizz w join personnes p on p.id = w.pour_id
                           where w.de_id = m.id and w.reponse is not null and w.vu_le > now() - interval '3 hours'), '[]'::jsonb));
@@ -478,6 +482,10 @@ begin
   update wizz set vu_le = coalesce(vu_le, now()), reponse = nullif(left(trim(coalesce(p_reponse, '')), 40), '')
    where id = p_id and pour_id = m.id;
   get diagnostics n = row_count;
+  -- Question « Es-tu dispo ? » : on garde la réponse (oui / non), on peut changer d'avis
+  insert into dispos (moment_cle, personne_id, dispo)
+    select w.moment_cle, m.id, coalesce(p_reponse, '') like '✅%' from wizz w where w.id = p_id and w.pour_id = m.id and w.moment_cle is not null
+  on conflict (moment_cle, personne_id) do update set dispo = excluded.dispo, le = now();
   return n > 0;
 end $$;
 
@@ -554,7 +562,7 @@ begin
     body := jsonb_build_object(
       'vapid', jsonb_build_object('pub', cfg.pub, 'priv', cfg.priv, 'subject', cfg.subject),
       'subs', abonnes, 'urgency', 'high',
-      'payload', jsonb_build_object('title', case when new.de_id is null then '⏰ ' || new.de else '⚡ WIZZ de ' || new.de end, 'body', new.message, 'tag', 'wizz-' || new.id, 'url', cfg.subject)),
+      'payload', jsonb_build_object('title', case when new.moment_cle is not null then '🙋 Es-tu dispo ?' when new.de_id is null then '⏰ ' || new.de else '⚡ WIZZ de ' || new.de end, 'body', new.message, 'tag', 'wizz-' || new.id, 'url', cfg.subject)),
     headers := '{"Content-Type": "application/json"}'::jsonb,
     timeout_milliseconds := 10000);
   return new;
@@ -712,9 +720,29 @@ end $$;
 alter table moments add column if not exists wizz_minutes int;
 alter table moments add column if not exists wizz_pour text[] not null default '{}';
 
-create or replace function envoyer_rappels()
+-- « Es-tu dispo ? » : un wizz-question part tout seul aux personnes de dispo_pour ; ceux qui disent oui
+-- reçoivent un wizz de rappel la veille et 1 h avant. Un moment est reconnu par sa « clé » (jour, heure, titre),
+-- comme ça les réponses restent quand on relance donnees-mariage.sql.
+alter table moments add column if not exists dispo_pour text[] not null default '{}';
+create or replace function moment_cle(j date, d time, t text) returns text language sql immutable as $$
+  select j::text || ' ' || to_char(d, 'HH24:MI') || ' ' || t;
+$$;
+create table if not exists dispos (
+  moment_cle  text not null,
+  personne_id uuid not null references personnes(id) on delete cascade,
+  dispo       boolean not null,
+  le          timestamptz not null default now(),
+  primary key (moment_cle, personne_id)
+);
+alter table dispos enable row level security;
+revoke all on dispos from anon, authenticated;
+alter table wizz add column if not exists moment_cle text;
+
+drop function if exists envoyer_rappels();
+-- p_maintenant : seulement pour les tests (sinon c'est l'heure de Paris)
+create or replace function envoyer_rappels(p_maintenant timestamp default null)
 returns int language plpgsql security definer set search_path = public as $$
-declare maintenant timestamp := now() at time zone 'Europe/Paris'; jj date; r record; n int := 0;
+declare maintenant timestamp := coalesce(p_maintenant, now() at time zone 'Europe/Paris'); jj date; r record; n int := 0;
 begin
   select valeur::date into jj from reglages where cle = 'jour_j';
   for r in
@@ -737,7 +765,7 @@ begin
   end loop;
   -- Les wizz de rappel : l'écran tremble chez la personne (et son téléphone sonne), X minutes avant son moment
   for r in
-    select 'w' || x.id || '-' || p.id as cle, p.id as pid,
+    select 'w' || moment_cle(x.jour, x.debut, x.titre) || '-' || p.id as cle, p.id as pid,
            left('Dans ' || case when x.wizz_minutes % 60 = 0 then (x.wizz_minutes / 60) || ' h' else x.wizz_minutes || ' min' end
                 || ' (' || to_char(x.debut, 'HH24"h"MI') || ') : ' || x.titre, 120)
              || case when x.lieu is not null then E'\n📍 ' || left(x.lieu, 15) else '' end as msg
@@ -751,9 +779,41 @@ begin
     insert into wizz (de, de_id, pour_id, message) values ('Rappel', null, r.pid, r.msg);
     n := n + 1;
   end loop;
+  -- Les questions « Es-tu dispo ? » (envoyées entre 10 h et 21 h, une seule fois par personne)
+  for r in
+    select 'q' || moment_cle(x.jour, x.debut, x.titre) || '-' || p.id as cle, p.id as pid, moment_cle(x.jour, x.debut, x.titre) as mc,
+           left('Es-tu dispo ' || to_char(x.jour, 'DD/MM') || ' à ' || to_char(x.debut, 'HH24"h"MI') || ' pour : ' || x.titre || ' ?', 120)
+             || case when x.lieu is not null then E'\n📍 ' || left(x.lieu, 15) else '' end as msg
+    from moments x join personnes p on concerne(x.dispo_pour, p.role, p.prenom, p.groupes)
+    where cardinality(x.dispo_pour) > 0 and (x.jour + x.debut) > maintenant + interval '1 day'
+      and maintenant::time between '10:00' and '21:00'
+      and not exists (select 1 from dispos d where d.moment_cle = moment_cle(x.jour, x.debut, x.titre) and d.personne_id = p.id)
+  loop
+    if exists (select 1 from rappels_envoyes where cle = r.cle) then continue; end if;
+    insert into rappels_envoyes (cle) values (r.cle);
+    insert into wizz (de, de_id, pour_id, message, moment_cle) values ('Question', null, r.pid, r.msg, r.mc);
+    n := n + 1;
+  end loop;
+  -- Ceux qui ont dit oui : un wizz la veille (24 h avant) et 1 h avant
+  for r in
+    select 'd' || e.quand || moment_cle(x.jour, x.debut, x.titre) || '-' || d.personne_id as cle, d.personne_id as pid,
+           left(case when e.quand = 24 then 'Demain à ' else 'Dans 1 h, à ' end || to_char(x.debut, 'HH24"h"MI') || ' : ' || x.titre
+                || ' (tu as dit que tu étais dispo)', 120)
+             || case when x.lieu is not null then E'\n📍 ' || left(x.lieu, 15) else '' end as msg
+    from moments x
+    join dispos d on d.moment_cle = moment_cle(x.jour, x.debut, x.titre) and d.dispo
+    cross join (values (24), (1)) e(quand)
+    where (x.jour + x.debut) > maintenant and (x.jour + x.debut) - make_interval(hours => e.quand) <= maintenant
+      and (e.quand = 1 or (x.jour + x.debut) - interval '1 hour' > maintenant)
+  loop
+    if exists (select 1 from rappels_envoyes where cle = r.cle) then continue; end if;
+    insert into rappels_envoyes (cle) values (r.cle);
+    insert into wizz (de, de_id, pour_id, message) values ('Rappel', null, r.pid, r.msg);
+    n := n + 1;
+  end loop;
   return n;
 end $$;
-revoke execute on function envoyer_rappels() from public, anon, authenticated;
+revoke execute on function envoyer_rappels(timestamp) from public, anon, authenticated;
 
 do $$ begin
   if exists (select 1 from pg_available_extensions where name = 'pg_cron') then

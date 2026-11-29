@@ -556,3 +556,4 @@ body.menu-ouvert { overflow: hidden; }
 .ct-btn { flex: none; width: 48px; height: 48px; border-radius: 50%; display: grid; place-items: center; text-decoration: none; font-size: 1.3rem; }
 .ct-tel { background: var(--sapin); color: #fff; }
 .ct-wa { background: #25D366; color: #fff; }
+.dispos { margin: 8px 0 0; padding: 8px 10px; border-radius: 10px; background: #EEF4F0; color: var(--sapin); font-size: .9rem; }

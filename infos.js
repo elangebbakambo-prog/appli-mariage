@@ -67,6 +67,7 @@ function frise(L, montrerPour) {
         ${x.lieu ? `<a class="lieu" href="${maps(x.lieu)}" target="_blank" rel="noopener">📍 ${esc(x.lieu)}</a>` : ""}
         ${x.details ? `<p>${esc(x.details).replace(/\n/g, "<br>")}</p>` : ""}
         ${pour}
+        ${x.dispo_pour && x.dispo_pour.length ? `<p class="dispos">${x.ma_dispo === true ? "✅ Tu as dit que tu étais dispo. " : x.ma_dispo === false ? "❌ Tu as dit pas dispo. " : ""}<b>Dispo${(x.dispos || []).length > 1 ? "s" : ""} :</b> ${(x.dispos || []).length ? esc(x.dispos.join(", ")) : "personne pour l'instant"}</p>` : ""}
       </div>
     </li>`;
   }).join("")}</ol>`;
