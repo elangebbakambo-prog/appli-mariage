@@ -739,6 +739,26 @@ alter table dispos enable row level security;
 revoke all on dispos from anon, authenticated;
 alter table wizz add column if not exists moment_cle text;
 
+-- Répondre « dispo / pas dispo » directement depuis l'appli (calendrier, programme), sans attendre le wizz
+create or replace function dire_dispo(p_code text, p_moment bigint, p_dispo boolean)
+returns boolean language plpgsql security definer set search_path = public as $$
+declare m personnes; x moments; mc text;
+begin
+  select * into m from personnes where code = p_code;
+  if not found or p_dispo is null then return false; end if;
+  select * into x from moments where id = p_moment;
+  if not found or not concerne(x.dispo_pour, m.role, m.prenom, m.groupes) or cardinality(x.dispo_pour) = 0 then return false; end if;
+  mc := moment_cle(x.jour, x.debut, x.titre);
+  insert into dispos (moment_cle, personne_id, dispo) values (mc, m.id, p_dispo)
+  on conflict (moment_cle, personne_id) do update set dispo = excluded.dispo, le = now();
+  -- la question en attente (s'il y en a une) disparaît
+  update wizz set vu_le = now(), reponse = case when p_dispo then '✅ Je suis dispo' else '❌ Pas dispo' end
+   where pour_id = m.id and moment_cle = mc and vu_le is null;
+  return true;
+end $$;
+revoke execute on function dire_dispo(text, bigint, boolean) from public;
+grant  execute on function dire_dispo(text, bigint, boolean) to anon, authenticated;
+
 drop function if exists envoyer_rappels();
 -- p_maintenant : seulement pour les tests (sinon c'est l'heure de Paris)
 create or replace function envoyer_rappels(p_maintenant timestamp default null)

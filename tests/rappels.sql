@@ -54,3 +54,12 @@ do $$ declare n int; begin
   n := envoyer_rappels('2030-04-10 07:16'); if n <> 1 then raise exception 'ÉCHEC : 1 wizz 1 h avant attendu, % envoyés', n; end if;
   raise notice '✅ Wizz la veille OK';
 end $$;
+
+-- Répondre depuis l'appli (dire_dispo) : seulement si on est concerné
+do $$ declare mid bigint; begin
+  select id into mid from moments where titre = 'Charger le camion test';
+  if dire_dispo((select code from personnes where prenom = 'DJ'), mid, true) then raise exception 'ÉCHEC : quelqu''un de non concerné répond'; end if;
+  if not dire_dispo((select code from personnes where prenom = 'Témoin 2'), mid, true) then raise exception 'ÉCHEC : dire_dispo refusé'; end if;
+  if not (select dispo from dispos d join personnes p on p.id = d.personne_id where p.prenom = 'Témoin 2' and d.moment_cle like '%camion test') then raise exception 'ÉCHEC : changement d''avis non gardé'; end if;
+  raise notice '✅ dire_dispo OK';
+end $$;

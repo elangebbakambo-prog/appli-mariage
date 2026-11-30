@@ -533,3 +533,18 @@ test("Mon calendrier : mes moments par jour et les rappels prévus", async ({ pa
   await expect(page.locator(".cal-m", { hasText: "Montage du vendredi" }).locator(".cal-rap span")).toHaveText(["⚡ wizz la veille", "⚡ wizz 1 h avant", "🔔 10 min avant"]);
   await expect(page.locator(".cal-j.plein")).not.toHaveCount(0);
 });
+
+test("Répondre « dispo » directement depuis le calendrier", async ({ page }) => {
+  await page.goto("/?code=temoin");
+  await expect(page.getByText("Salut")).toBeVisible();
+  await page.evaluate(() => { data.moments.push({ id: 92, jour: "2030-05-30", debut: "16:30", titre: "Charger le camion", pour: ["Témoin"], dispo_pour: ["Témoin"] }); });
+  await page.click("#menuBtn");
+  await page.click('#tiroir [data-aller="o:calendrier"]');
+  const carte = page.locator(".cal-m", { hasText: "Charger le camion" });
+  await expect(carte).toContainText("Es-tu dispo ?");
+  await carte.locator('[data-dispo="1"]').click();
+  await expect(carte.locator(".cal-rap span")).toHaveText(["⚡ wizz la veille", "⚡ wizz 1 h avant", "🔔 10 min avant"]);
+  await expect(carte.locator('[data-dispo="1"]')).toHaveAttribute("aria-pressed", "true");
+  await carte.locator('[data-dispo="0"]').click();
+  await expect(carte).toContainText("Tu as dit pas dispo");
+});

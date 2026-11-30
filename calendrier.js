@@ -14,7 +14,7 @@ function mesRappels(x) {
   if (x.dispo_pour && x.dispo_pour.length) {
     if (x.ma_dispo === true) R.push("⚡ wizz la veille", "⚡ wizz 1 h avant");
     else if (x.ma_dispo === false) return { etat: "❌ Tu as dit pas dispo", R };
-    else return { etat: "🙋 Réponds au wizz « Es-tu dispo ? »", R };
+    else return { etat: "🙋 Es-tu dispo ?", R };
   }
   if (moiConcerne(x.wizz_pour)) {
     if (x.wizz_veille) R.push("⚡ wizz la veille");
@@ -53,7 +53,8 @@ function vueCalendrier() {
         <span class="cal-h">${esc(hhmm(x.debut))}</span>
         <span class="cal-txt"><b>${esc(x.titre)}</b>${x.lieu ? `<small>📍 ${esc(x.lieu)}</small>` : ""}
           ${etat ? `<small class="cal-etat">${esc(etat)}</small>` : ""}
-          ${R.length ? `<span class="cal-rap">${R.map(r => `<span>${esc(r)}</span>`).join("")}</span>` : ""}</span>
+          ${R.length ? `<span class="cal-rap">${R.map(r => `<span>${esc(r)}</span>`).join("")}</span>` : ""}
+          ${boutonsDispo(x)}</span>
       </li>`;
     }).join("")}</ul>`).join("");
   return `<section class="carte ph-tete"><h2>📆 Mon calendrier</h2>
@@ -65,4 +66,25 @@ document.addEventListener("click", e => {
   const b = e.target.closest("[data-cal]"); if (!b) return;
   const h = document.getElementById("cal-" + b.dataset.cal);
   if (h) h.scrollIntoView({ behavior: "smooth", block: "start" });
+});
+
+// Les boutons « ✅ Je suis dispo / ❌ Pas dispo » (calendrier et programme) ; on peut changer d'avis
+function boutonsDispo(x) {
+  if (!x.id || !x.dispo_pour || !x.dispo_pour.length || !moiConcerne(x.dispo_pour)) return "";
+  const b = (v, txt) => `<button type="button" class="btn ${x.ma_dispo === v ? "plein" : ""}" data-dispo="${v ? 1 : 0}" data-moment="${esc(x.id)}" aria-pressed="${x.ma_dispo === v}">${txt}</button>`;
+  return `<span class="dispo-btns">${b(true, "✅ Je suis dispo")}${b(false, "❌ Pas dispo")}</span>`;
+}
+async function direDispo(id, v) {
+  const x = (data.moments || []).find(m => String(m.id) === String(id)); if (!x) return;
+  const avant = x.ma_dispo;
+  x.ma_dispo = v;
+  x.dispos = (x.dispos || []).filter(p => p !== data.moi.prenom).concat(v ? [data.moi.prenom] : []);
+  dessiner();
+  alerte(v ? "C'est noté : tu es dispo ✅ Tu auras un rappel la veille et 1 h avant." : "C'est noté : pas dispo ❌");
+  if (DEMO_MODE) return;
+  try { if (!(await rpc("dire_dispo", { p_code: code, p_moment: x.id, p_dispo: v }))) throw new Error("refusé"); garderCopie(); }
+  catch (e) { x.ma_dispo = avant; dessiner(); alerte("Pas enregistré : vérifie ta connexion et réessaie."); }
+}
+document.addEventListener("click", e => {
+  const b = e.target.closest("[data-dispo]"); if (b) direDispo(b.dataset.moment, b.dataset.dispo === "1");
 });
