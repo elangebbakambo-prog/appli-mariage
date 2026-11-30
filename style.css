@@ -578,3 +578,7 @@ body.menu-ouvert { overflow: hidden; }
 .cal-rap span { padding: 2px 8px; border-radius: 99px; background: #FFF3D6; color: #7A5A12; font-size: .8rem; }
 .dispo-btns { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
 .dispo-btns .btn { padding: 9px 14px; font-size: .95rem; }
+.notifs-equipe { margin-bottom: 12px; }
+.notifs-equipe p { margin: 0 0 4px; }
+.notif-non { opacity: .8; }
+.btn.relance { background: #FFF3D6; border-color: var(--or-vif); }

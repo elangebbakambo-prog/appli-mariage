@@ -168,7 +168,8 @@ begin
     -- La liste de l'équipe et des liens : seulement pour les admins
     'equipe', case when m.admin then (
       select jsonb_agg(jsonb_build_object('prenom', prenom, 'role', role, 'admin', admin,
-                                          'tel', tel, 'code', code, 'photo', photo)
+                                          'tel', tel, 'code', code, 'photo', photo,
+                                          'notif', exists (select 1 from push_abonnes pa where pa.personne_id = personnes.id))
                        order by admin desc, role, prenom)
       from personnes) end
   );

@@ -548,3 +548,13 @@ test("Répondre « dispo » directement depuis le calendrier", async ({ page }) 
   await carte.locator('[data-dispo="0"]').click();
   await expect(carte).toContainText("Tu as dit pas dispo");
 });
+
+test("Équipe : qui a activé les notifications, et un bouton pour relancer les autres", async ({ page }) => {
+  await page.goto("/?code=mariee");
+  await page.click("[data-onglet=equipe]");
+  await expect(page.locator(".notifs-equipe")).toContainText("3 / 6");
+  await expect(page.locator(".perso .notif-ok")).toHaveCount(3);
+  await expect(page.locator(".perso .notif-non")).toHaveCount(3);
+  await expect(page.locator(".perso a.relance")).toHaveCount(3);
+  await expect(page.locator(".perso a.relance").first()).toHaveAttribute("href", /activer%20les%20notifications/);
+});

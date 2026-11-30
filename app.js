@@ -59,7 +59,7 @@ function demoEspace(c) {
     taches: D.taches.filter(mien).map(t => Object.assign({ pour: t.prenom || t.role, fait: false }, t, coches[t.id] || {})),
     fiches: (D.fiches || []).filter(f => m.admin || f.public || (f.pour.length && concerne(f.pour, m.role, m.prenom))),
     contacts: (D.contacts || []).filter(x => m.admin || concerne(x.pour, m.role, m.prenom, m.groupes)),
-    equipe: m.admin ? D.personnes : null,
+    equipe: m.admin ? D.personnes.map((p, i) => Object.assign({ notif: i % 2 === 0 }, p)) : null,
     annuaire: D.personnes.filter(p => p !== m).map(p => ({ prenom: p.prenom, role: p.role, photo: p.photo || null, groupes: p.groupes || [] })),
     invite: "invites"
   };
@@ -185,8 +185,12 @@ function vueTaches() {
 
 function vueEquipe() {
   const base = location.origin + location.pathname;
+  const sans = data.equipe.filter(p => p.notif === false);
+  const avec = data.equipe.filter(p => p.notif === true).length;
   return `<p class="petit">Chaque personne a son lien : envoie-le-lui, elle ne verra que ce qui la concerne.
     Ne partage pas les liens admin (ils voient et cochent tout).</p>
+  ${sans.length + avec ? `<section class="carte notifs-equipe"><p><b>🔔 ${avec} / ${sans.length + avec}</b> ont activé les notifications (wizz et rappels).</p>
+    ${sans.length ? `<p class="petit">🔕 Pas encore : ${esc(sans.map(p => p.prenom).join(", "))}. Relance-les avec le bouton « Relancer » à côté de leur nom.</p>` : `<p class="petit">Tout le monde est prêt ✅</p>`}</section>` : ""}
   <ul class="equipe">${data.equipe.map(p => {
     const lien = base + "?code=" + encodeURIComponent(p.code);
     // Ses tâches perso (ou de son rôle) ; les tâches de groupe (Team, Photo…) ne comptent pas ici
@@ -196,13 +200,14 @@ function vueEquipe() {
     const msg = `Salut ${p.prenom} ! Voici ton lien pour le mariage de ${CFG.maries} : ton programme et tes tâches sont dedans 👉 ${lien}`;
     const tel = (p.tel || "").replace(/[^\d]/g, "").replace(/^0/, "33");
     return `<li class="perso">
-      <div class="qui">${avatar(p, 40, data.moi.admin ? `data-photo="${esc(p.prenom)}"` : "")}<b>${esc(p.prenom)}</b> <span class="pastille ${p.admin ? "or" : ""}">${esc(p.role)}${p.admin ? " · admin" : ""}</span></div>
+      <div class="qui">${avatar(p, 40, data.moi.admin ? `data-photo="${esc(p.prenom)}"` : "")}<b>${esc(p.prenom)}</b>${p.notif === true ? ` <span class="notif-ok" title="Notifications activées" aria-label="Notifications activées">🔔</span>` : p.notif === false ? ` <span class="notif-non" title="Notifications pas activées" aria-label="Notifications pas activées">🔕</span>` : ""} <span class="pastille ${p.admin ? "or" : ""}">${esc(p.role)}${p.admin ? " · admin" : ""}</span></div>
       ${sesTaches.length ? `<div class="barre" title="${faites} sur ${sesTaches.length}"><i style="width:${Math.round(100 * faites / sesTaches.length)}%"></i></div>
         <small>${faites} / ${sesTaches.length} tâches faites</small>` : `<small>Aucune tâche</small>`}
       <div class="actions">
         <button class="btn" type="button" data-qr-lien="${esc(lien)}" data-qr-nom="${esc(p.prenom)}">QR code</button>
         <button class="btn" type="button" data-copier="${esc(lien)}">Copier le lien</button>
         <a class="btn" href="https://wa.me/${tel}?text=${encodeURIComponent(msg)}" target="_blank" rel="noopener">WhatsApp</a>
+        ${p.notif === false ? `<a class="btn relance" href="https://wa.me/${tel}?text=${encodeURIComponent(`Salut ${p.prenom} ! Pense à activer les notifications dans l'appli du mariage : ouvre-la avec ton lien 👉 ${lien} puis appuie sur « 🔔 Activer ». Sinon tu ne recevras ni les wizz ni les rappels 😉`)}" target="_blank" rel="noopener">🔔 Relancer</a>` : ""}
       </div>
     </li>`;
   }).join("")}</ul>`;
