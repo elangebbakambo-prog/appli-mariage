@@ -53,7 +53,7 @@ function demoEspace(c) {
   const mien = t => m.admin || (t.prenom ? t.prenom === m.prenom : t.role ? t.role.toLowerCase() === m.role.toLowerCase()
     : (t.pour || []).length > 0 && concerne(t.pour, m.role, m.prenom, m.groupes));
   return {
-    moi: { prenom: m.prenom, role: m.role, admin: m.admin, photo: m.photo || null },
+    moi: { prenom: m.prenom, role: m.role, admin: m.admin, photo: m.photo || null, groupes: m.groupes || [] },
     ma_table: m.nom_plan ? (() => { const p = (D.plan || []).find(x => x.nom === m.nom_plan); return p ? { nom: p.nom, detail: demoDetail(p.table) } : null; })() : null,
     moments: D.moments.filter(x => m.admin || concerne(x.pour, m.role, m.prenom, m.groupes)),
     taches: D.taches.filter(mien).map(t => Object.assign({ pour: t.prenom || t.role, fait: false }, t, coches[t.id] || {})),
@@ -242,8 +242,8 @@ function dessiner() {
   if (data.invite) onglets.splice(1, 0, ["live", "Live"]);
   if (data.fiches && data.fiches.length) onglets.push(["fiches", "Fiches"]);
   if (data.moi.admin && data.equipe) onglets.push(["equipe", "Équipe"]);
-  if (!onglets.some(o => o[0] === onglet) && !(onglet === "photos" && photosGroupe().length) && !(onglet === "contacts" && mesContacts().length)) onglet = "programme";
-  const vue = onglet === "contacts" ? vueContacts() : onglet === "photos" ? vuePhotos() : onglet === "taches" ? vueTaches() : onglet === "equipe" ? carteQr() + carteEcran() + vueEquipe()
+  if (!onglets.some(o => o[0] === onglet) && !(onglet === "photos" && photosGroupe().length) && !(onglet === "contacts" && mesContacts().length) && onglet !== "calendrier") onglet = "programme";
+  const vue = onglet === "calendrier" ? vueCalendrier() : onglet === "contacts" ? vueContacts() : onglet === "photos" ? vuePhotos() : onglet === "taches" ? vueTaches() : onglet === "equipe" ? carteQr() + carteEcran() + vueEquipe()
     : onglet === "live" ? carteSouvenirs() + vueLive(false) : onglet === "fiches" ? vueLivreAdmin() + vueFiches(data.fiches) + carteLivreOr() : vueProgramme();
   app.innerHTML = `${entete()}
     ${horsLigne ? `<p class="horsligne">Pas de réseau : tu vois la dernière version enregistrée.</p>` : ""}

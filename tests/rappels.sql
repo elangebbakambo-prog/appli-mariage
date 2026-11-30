@@ -44,3 +44,13 @@ do $$ declare n int; q1 bigint; q2 bigint; e jsonb; begin
     raise exception 'ÉCHEC : celui qui n''est pas dispo reçoit un rappel'; end if;
   raise notice '✅ Questions « dispo ? » OK';
 end $$;
+
+-- Wizz la veille + 1 h avant (wizz_veille)
+insert into moments (jour, debut, titre, pour, wizz_minutes, wizz_pour, wizz_veille) values ('2030-04-10', '08:15', 'Installation test', '{Team}', 60, '{Témoin 2}', true);
+do $$ declare n int; begin
+  if envoyer_rappels('2030-04-09 08:00') <> 0 then raise exception 'ÉCHEC : rappel de la veille trop tôt'; end if;
+  n := envoyer_rappels('2030-04-09 08:16'); if n <> 1 then raise exception 'ÉCHEC : 1 wizz la veille attendu, % envoyés', n; end if;
+  if (select message from wizz where message like 'Demain à 08h15 : Installation test%') is null then raise exception 'ÉCHEC : message de la veille'; end if;
+  n := envoyer_rappels('2030-04-10 07:16'); if n <> 1 then raise exception 'ÉCHEC : 1 wizz 1 h avant attendu, % envoyés', n; end if;
+  raise notice '✅ Wizz la veille OK';
+end $$;

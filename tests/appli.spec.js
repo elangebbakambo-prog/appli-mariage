@@ -519,3 +519,17 @@ test("« Es-tu dispo ? » : la question en wizz, et qui est dispo dans le progra
   await expect(page.locator(".dispos").first()).toContainText("Tu as dit que tu étais dispo");
   await expect(page.locator(".dispos").first()).toContainText("Isma, Témoin 1");
 });
+
+test("Mon calendrier : mes moments par jour et les rappels prévus", async ({ page }) => {
+  await page.goto("/?code=temoin");
+  await expect(page.getByText("Salut")).toBeVisible();
+  await page.evaluate(() => {
+    data.moments.push({ id: 90, jour: "2030-05-30", debut: "16:30", titre: "Charger le camion", lieu: "Chez Sobehk", pour: ["Témoin"], dispo_pour: ["Témoin"], ma_dispo: true },
+                      { id: 91, jour: "2030-05-31", debut: "08:15", titre: "Montage du vendredi", pour: ["Témoin 1"], wizz_pour: ["Témoin 1"], wizz_minutes: 60, wizz_veille: true });
+  });
+  await page.click("#menuBtn");
+  await page.click('#tiroir [data-aller="o:calendrier"]');
+  await expect(page.locator(".cal-m", { hasText: "Charger le camion" }).locator(".cal-rap span")).toHaveText(["⚡ wizz la veille", "⚡ wizz 1 h avant", "🔔 10 min avant"]);
+  await expect(page.locator(".cal-m", { hasText: "Montage du vendredi" }).locator(".cal-rap span")).toHaveText(["⚡ wizz la veille", "⚡ wizz 1 h avant", "🔔 10 min avant"]);
+  await expect(page.locator(".cal-j.plein")).not.toHaveCount(0);
+});

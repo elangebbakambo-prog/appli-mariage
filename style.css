@@ -557,3 +557,22 @@ body.menu-ouvert { overflow: hidden; }
 .ct-tel { background: var(--sapin); color: #fff; }
 .ct-wa { background: #25D366; color: #fff; }
 .dispos { margin: 8px 0 0; padding: 8px 10px; border-radius: 10px; background: #EEF4F0; color: var(--sapin); font-size: .9rem; }
+
+/* ---------- Mon calendrier ---------- */
+.cal-bande { display: flex; gap: 6px; margin-top: 12px; overflow-x: auto; padding-bottom: 2px; }
+.cal-j { flex: 1 0 40px; display: flex; flex-direction: column; align-items: center; gap: 1px; padding: 8px 2px; border-radius: 14px; border: 1px solid var(--trait); background: var(--fond); color: var(--doux); font: inherit; position: relative; }
+.cal-j small { font-size: .7rem; text-transform: capitalize; }
+.cal-j b { font-size: 1.15rem; color: var(--texte); }
+.cal-j i { position: absolute; top: -6px; right: -4px; min-width: 18px; height: 18px; border-radius: 99px; background: var(--rouge-vif); color: #fff; font: 700 .7rem/18px var(--corps); text-align: center; }
+.cal-j.plein { cursor: pointer; border-color: var(--or-vif); background: #FFF8EA; }
+.cal-j.jj { background: var(--sapin); border-color: var(--sapin); }
+.cal-j.jj b, .cal-j.jj small { color: #fff; }
+.cal-j.auj { outline: 2px solid var(--rouge-vif); outline-offset: 1px; }
+.cal-liste { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.cal-m { display: flex; gap: 12px; padding: 12px 14px; border-radius: 16px; background: var(--carte); border: 1px solid var(--trait); box-shadow: 0 4px 14px rgba(18,53,39,.08); }
+.cal-h { flex: none; min-width: 48px; font: 700 1.05rem var(--titre); color: var(--rouge-vif); }
+.cal-txt { flex: 1; display: flex; flex-direction: column; gap: 3px; }
+.cal-txt small { color: var(--doux); }
+.cal-etat { color: var(--rouge-vif) !important; font-weight: 600; }
+.cal-rap { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 2px; }
+.cal-rap span { padding: 2px 8px; border-radius: 99px; background: #FFF3D6; color: #7A5A12; font-size: .8rem; }

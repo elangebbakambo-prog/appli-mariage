@@ -125,7 +125,7 @@ begin
   if not found then return null; end if;
 
   return jsonb_build_object(
-    'moi', jsonb_build_object('prenom', m.prenom, 'role', m.role, 'admin', m.admin, 'photo', m.photo),
+    'moi', jsonb_build_object('prenom', m.prenom, 'role', m.role, 'admin', m.admin, 'photo', m.photo, 'groupes', m.groupes),
     'ma_table', ma_table(m),
     'annonces', annonces_recentes(),
     'maintenant', now(),
@@ -719,6 +719,7 @@ end $$;
 -- Wizz de rappel automatique (ex. « Dans 1 h : coiffure ») : combien de minutes avant, et pour qui
 alter table moments add column if not exists wizz_minutes int;
 alter table moments add column if not exists wizz_pour text[] not null default '{}';
+alter table moments add column if not exists wizz_veille boolean not null default false;
 
 -- « Es-tu dispo ? » : un wizz-question part tout seul aux personnes de dispo_pour ; ceux qui disent oui
 -- reçoivent un wizz de rappel la veille et 1 h avant. Un moment est reconnu par sa « clé » (jour, heure, titre),
@@ -773,6 +774,15 @@ begin
     where x.wizz_minutes is not null and cardinality(x.wizz_pour) > 0
       and (x.jour + x.debut) > maintenant
       and (x.jour + x.debut) - make_interval(mins => x.wizz_minutes) <= maintenant
+    union all
+    -- … et la veille (24 h avant) si wizz_veille
+    select 'wv' || moment_cle(x.jour, x.debut, x.titre) || '-' || p.id, p.id,
+           left('Demain à ' || to_char(x.debut, 'HH24"h"MI') || ' : ' || x.titre, 120)
+             || case when x.lieu is not null then E'\n📍 ' || left(x.lieu, 15) else '' end
+    from moments x join personnes p on concerne(x.wizz_pour, p.role, p.prenom, p.groupes)
+    where x.wizz_veille and cardinality(x.wizz_pour) > 0
+      and (x.jour + x.debut) - interval '1 hour' > maintenant
+      and (x.jour + x.debut) - interval '1 day' <= maintenant
   loop
     if exists (select 1 from rappels_envoyes where cle = r.cle) then continue; end if;
     insert into rappels_envoyes (cle) values (r.cle);
