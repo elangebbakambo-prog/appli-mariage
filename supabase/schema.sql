@@ -61,6 +61,9 @@ create table if not exists fiches (
   ordre   int not null default 0
 );
 
+-- Un moment « privé » : seulement pour les personnes de « pour », même les autres admins ne le voient pas
+alter table moments add column if not exists prive boolean not null default false;
+
 -- Le plan de table, pour « Trouve ta table »
 create table if not exists plan_table (
   id       bigint generated always as identity primary key,
@@ -141,7 +144,7 @@ begin
                'ma_dispo', (select d.dispo from dispos d where d.moment_cle = moment_cle(x.jour, x.debut, x.titre) and d.personne_id = m.id))
              else '{}'::jsonb end order by x.jour, x.debut, x.id)
       from moments x
-      where m.admin or concerne(x.pour, m.role, m.prenom, m.groupes)), '[]'::jsonb),
+      where (m.admin and not x.prive) or concerne(x.pour, m.role, m.prenom, m.groupes)), '[]'::jsonb),
 
     'fiches', coalesce((
       select jsonb_agg(jsonb_build_object('id', f.id, 'titre', f.titre, 'icone', f.icone,

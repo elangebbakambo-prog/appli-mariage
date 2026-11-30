@@ -558,3 +558,10 @@ test("Équipe : qui a activé les notifications, et un bouton pour relancer les 
   await expect(page.locator(".perso a.relance")).toHaveCount(3);
   await expect(page.locator(".perso a.relance").first()).toHaveAttribute("href", /activer%20les%20notifications/);
 });
+
+test("Affichette des tables : une image A6 avec le QR code des invités", async ({ page }) => {
+  await page.goto("/?code=mariee");
+  await page.click("[data-onglet=equipe]");
+  const [dl] = await Promise.all([page.waitForEvent("download"), page.click("[data-affichette]")]);
+  expect(dl.suggestedFilename()).toBe("affichette-tables-mariage.png");
+});

@@ -6,6 +6,7 @@
 create temp table codes as select prenom, code from personnes
   union all select 'INVITES', valeur from reglages where cle = 'code_invites';
 grant select on codes to anon;
+insert into moments (titre, debut, pour, prive) values ('Répétition secrète', '19:00', '{Elange}', true);
 set role anon;
 
 do $$
@@ -115,6 +116,10 @@ begin
     if infos_invites(inv)::text like '%06 00 00 00%' then raise exception 'ÉCHEC : les invités voient des numéros'; end if;
     begin perform 1 from contacts; raise exception 'ÉCHEC : anon lit les numéros';
     exception when insufficient_privilege then null; end;
+
+    -- Un moment privé (seulement pour Elange) : la mariée (admin) ne le voit pas
+    if mon_espace(c_mariee)::text like '%Répétition secrète%' then raise exception 'ÉCHEC : un admin voit le moment privé d''un autre'; end if;
+    if mon_espace((select code from codes where prenom = 'Elange'))::text not like '%Répétition secrète%' then raise exception 'ÉCHEC : Elange ne voit pas son moment privé'; end if;
 
     if infos_invites('faux') is not null or infos_invites(c_temoin) is not null then raise exception 'ÉCHEC : infos invités sans le code invités'; end if;
     r := infos_invites(inv);

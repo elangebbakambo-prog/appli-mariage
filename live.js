@@ -103,6 +103,7 @@ function carteQr() {
     <div class="actions">
       <button class="btn" type="button" data-copier="${esc(lien)}">Copier le lien</button>
       ${img ? `<a class="btn" href="${img}" download="qr-code-mariage.gif">Télécharger le QR code</a>` : ""}
+      ${img ? `<button class="btn plein" type="button" data-affichette>🖨️ Affichette pour les tables</button>` : ""}
     </div>
   </section>`;
 }
@@ -598,4 +599,48 @@ document.addEventListener("submit", e => {
   if (!v) return;
   try { STOCKAGE.setItem("mariage-prenom", v); } catch (err) {}
   dessiner();
+});
+
+// ---------- L'affichette à imprimer pour les tables (format A6, 300 dpi) ----------
+function dessinerAffichette(lien) {
+  const W = 1240, H = 1748, c = document.createElement("canvas"); c.width = W; c.height = H;
+  const x = c.getContext("2d");
+  const sapin = "#123527", or = "#D9B25F", creme = "#FAF6EF", rouge = "#B3122E";
+  x.fillStyle = sapin; x.fillRect(0, 0, W, H);
+  x.strokeStyle = or; x.lineWidth = 10; x.strokeRect(50, 50, W - 100, H - 100);
+  x.lineWidth = 3; x.strokeRect(72, 72, W - 144, H - 144);
+  // flocons
+  x.fillStyle = "rgba(255,255,255,.18)"; x.font = "60px serif"; x.textAlign = "center";
+  [[170, 210], [1070, 230], [150, 1560], [1090, 1540]].forEach(([a, b]) => x.fillText("❄", a, b));
+  const texte = (t, y, taille, coul, police) => { x.fillStyle = coul; x.font = `${taille}px ${police || "Georgia, 'Times New Roman', serif"}`; x.fillText(t, W / 2, y); };
+  texte("LE MARIAGE DE", 230, 42, or, "Helvetica, Arial, sans-serif");
+  texte(CFG.maries || "", 340, 110, creme);
+  let date = ""; try { date = new Date(CFG.date + "T12:00:00").toLocaleDateString("fr-FR", { day: "numeric", month: "long", year: "numeric" }); } catch (e) {}
+  texte(date, 420, 48, or);
+  texte("📸 Partage tes photos et vidéos !", 540, 56, creme, "Helvetica, Arial, sans-serif");
+  // le QR code, net (on dessine chaque case)
+  const q = qrcode(0, "M"); q.addData(lien); q.make();
+  const n = q.getModuleCount(), taille = 640, case_ = Math.floor(taille / (n + 4)), cote = case_ * (n + 4);
+  const qx = Math.round((W - cote) / 2), qy = 610;
+  x.fillStyle = "#fff"; x.beginPath(); x.roundRect ? x.roundRect(qx - 20, qy - 20, cote + 40, cote + 40, 30) : x.rect(qx - 20, qy - 20, cote + 40, cote + 40); x.fill();
+  x.fillStyle = "#0B1F17";
+  for (let r = 0; r < n; r++) for (let k = 0; k < n; k++) if (q.isDark(r, k)) x.fillRect(qx + (k + 2) * case_, qy + (r + 2) * case_, case_, case_);
+  const y0 = qy + cote + 110;
+  texte("1. Scanne avec l'appareil photo", y0, 46, creme, "Helvetica, Arial, sans-serif");
+  texte("2. Tape ton prénom", y0 + 70, 46, creme, "Helvetica, Arial, sans-serif");
+  texte("3. Poste, regarde les stories ✨", y0 + 140, 46, creme, "Helvetica, Arial, sans-serif");
+  texte("Et trouve ta table en un clic 🍽️", y0 + 240, 40, or, "Helvetica, Arial, sans-serif");
+  x.fillStyle = rouge; x.fillRect(W / 2 - 60, H - 105, 120, 8);
+  return c;
+}
+document.addEventListener("click", e => {
+  if (!e.target.closest("[data-affichette]") || !data || !data.invite) return;
+  const lien = location.origin + location.pathname + "?invite=" + encodeURIComponent(data.invite);
+  try {
+    dessinerAffichette(lien).toBlob(b => {
+      const a = document.createElement("a"); a.href = URL.createObjectURL(b); a.download = "affichette-tables-mariage.png";
+      document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+      alerte("Affichette téléchargée 🖨️ (format A6, à imprimer)");
+    }, "image/png");
+  } catch (err) { alerte("Impossible de créer l'affichette sur ce téléphone."); }
 });
