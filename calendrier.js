@@ -5,18 +5,17 @@ const dureeTxt = min => min % 60 === 0 ? (min / 60) + " h" : min + " min";
 
 // Mes moments : ceux qui me visent (pas les moments publics pour tout le monde) + ceux où l'on me demande ma dispo
 function mesMoments() {
-  return ((data && data.moments) || []).filter(x =>
-    (x.dispo_pour && x.dispo_pour.length) ? moiConcerne(x.dispo_pour) : moiConcerne(x.pour));
+  return ((data && data.moments) || []).filter(x => moiConcerne(x.pour) || moiConcerne(x.dispo_pour));
 }
 // Les rappels prévus pour moi sur ce moment
 function mesRappels(x) {
   const R = [];
-  if (x.dispo_pour && x.dispo_pour.length) {
+  if (moiConcerne(x.dispo_pour)) {
     if (x.ma_dispo === true) R.push("⚡ wizz la veille", "⚡ wizz 1 h avant");
     else if (x.ma_dispo === false) return { etat: "❌ Tu as dit pas dispo", R };
     else return { etat: "🙋 Es-tu dispo ?", R };
   }
-  if (moiConcerne(x.wizz_pour)) {
+  else if (moiConcerne(x.wizz_pour)) {
     if (x.wizz_veille) R.push("⚡ wizz la veille");
     if (x.wizz_minutes) R.push("⚡ wizz " + dureeTxt(x.wizz_minutes) + " avant");
   }

@@ -565,3 +565,14 @@ test("Affichette des tables : une image A6 avec le QR code des invités", async 
   const [dl] = await Promise.all([page.waitForEvent("download"), page.click("[data-affichette]")]);
   expect(dl.suggestedFilename()).toBe("affichette-tables-mariage.png");
 });
+
+test("Calendrier : un moment avec des gens sûrs (wizz) et un « peut-être » (question dispo)", async ({ page }) => {
+  await page.goto("/?code=temoin");
+  await expect(page.getByText("Salut")).toBeVisible();
+  await page.evaluate(() => { data.moments.push({ id: 93, jour: "2030-05-29", debut: "19:00", titre: "Coiffure chez Ambre", pour: ["Témoin 1", "Témoin 2"], wizz_pour: ["Témoin 1"], wizz_minutes: 60, dispo_pour: ["Témoin 2"] }); });
+  await page.click("#menuBtn");
+  await page.click('#tiroir [data-aller="o:calendrier"]');
+  const carte = page.locator(".cal-m", { hasText: "Coiffure chez Ambre" });
+  await expect(carte.locator(".cal-rap span")).toHaveText(["⚡ wizz 1 h avant", "🔔 10 min avant"]);
+  await expect(carte.locator("[data-dispo]")).toHaveCount(0);   // Témoin 1 est sûr : pas de question
+});
