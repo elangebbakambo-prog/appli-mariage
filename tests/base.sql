@@ -227,6 +227,8 @@ begin
     if livre_or_lire(c_mariee)->0->>'texte' <> 'Tous nos vœux ❤️' then raise exception 'ÉCHEC : la mariée ne lit pas le livre d''or'; end if;
     begin perform 1 from commentaires; raise exception 'ÉCHEC : anon lit les commentaires';
     exception when insufficient_privilege then null; end;
+    begin perform 1 from com_likes; raise exception 'ÉCHEC : anon lit les likes';
+    exception when insufficient_privilege then null; end;
     begin perform 1 from reactions; raise exception 'ÉCHEC : anon lit les réactions';
     exception when insufficient_privilege then null; end;
     begin perform 1 from livre_or; raise exception 'ÉCHEC : anon lit le livre d''or';

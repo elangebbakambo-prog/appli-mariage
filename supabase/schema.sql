@@ -249,9 +249,20 @@ create table if not exists commentaires (
   cache   boolean not null default false
 );
 create index if not exists commentaires_maj on commentaires (maj);
+-- Répondre à un commentaire (un seul niveau, comme Insta) et liker un commentaire
+alter table commentaires add column if not exists reponse_a bigint references commentaires(id) on delete cascade;
+create table if not exists com_likes (
+  com_id bigint not null references commentaires(id) on delete cascade,
+  auteur text not null check (char_length(auteur) between 1 and 30),
+  actif  boolean not null default true,
+  maj    timestamptz not null default now(),
+  primary key (com_id, auteur)
+);
+create index if not exists com_likes_maj on com_likes (maj);
 alter table reactions    enable row level security;
 alter table commentaires enable row level security;
-revoke all on reactions, commentaires from anon, authenticated;
+alter table com_likes    enable row level security;
+revoke all on reactions, commentaires, com_likes from anon, authenticated;
 
 -- Le bon code invités ? (sert aussi au stockage, pour accepter ou refuser un envoi)
 create or replace function code_invites_ok(p_code text)
@@ -934,8 +945,11 @@ begin
       from reactions r where p_depuis is null or r.maj > p_depuis), '[]'::jsonb),
     'commentaires', coalesce((
       select jsonb_agg(case when c.cache then jsonb_build_object('id', c.id, 'cache', true)
-                            else jsonb_build_object('id', c.id, 'p', c.post_id, 'a', c.auteur, 't', c.texte, 'd', c.cree_le) end order by c.id)
-      from commentaires c where (p_depuis is null and not c.cache) or c.maj > p_depuis), '[]'::jsonb));
+                            else jsonb_build_object('id', c.id, 'p', c.post_id, 'a', c.auteur, 't', c.texte, 'd', c.cree_le, 'r', c.reponse_a) end order by c.id)
+      from commentaires c where (p_depuis is null and not c.cache) or c.maj > p_depuis), '[]'::jsonb),
+    'com_likes', coalesce((
+      select jsonb_agg(jsonb_build_object('c', l.com_id, 'a', l.auteur, 'on', l.actif))
+      from com_likes l where (p_depuis is null and l.actif) or l.maj > p_depuis), '[]'::jsonb));
 end $$;
 
 -- Réagir à une photo ou une vidéo du live (un emoji par personne et par post ; le même emoji = on l'enlève)
@@ -951,16 +965,33 @@ begin
   return true;
 end $$;
 
--- Commenter (200 caractères, 20 commentaires maximum en 5 minutes pour un même prénom)
-create or replace function live_commenter(p_code text, p_post uuid, p_auteur text, p_texte text)
+-- Commenter (200 caractères, 20 commentaires maximum en 5 minutes pour un même prénom) ; p_reponse : le commentaire auquel on répond
+drop function if exists live_commenter(text, uuid, text, text);
+create or replace function live_commenter(p_code text, p_post uuid, p_auteur text, p_texte text, p_reponse bigint default null)
 returns bigint language plpgsql security definer set search_path = public as $$
-declare a text := trim(coalesce(p_auteur, '')); t text := trim(coalesce(p_texte, '')); n bigint;
+declare a text := trim(coalesce(p_auteur, '')); t text := trim(coalesce(p_texte, '')); n bigint; parent bigint;
 begin
   if not code_invites_ok(p_code) or char_length(a) not between 1 and 30 or char_length(t) not between 1 and 200 then return null; end if;
   if not exists (select 1 from posts where id = p_post and not cache) then return null; end if;
   if (select count(*) from commentaires where lower(auteur) = lower(a) and cree_le > now() - interval '5 minutes') >= 20 then return null; end if;
-  insert into commentaires (post_id, auteur, texte) values (p_post, a, t) returning id into n;
+  if p_reponse is not null then   -- une réponse à une réponse va sous le commentaire d'origine
+    select coalesce(c.reponse_a, c.id) into parent from commentaires c where c.id = p_reponse and c.post_id = p_post and not c.cache;
+    if parent is null then return null; end if;
+  end if;
+  insert into commentaires (post_id, auteur, texte, reponse_a) values (p_post, a, t, parent) returning id into n;
   return n;
+end $$;
+
+-- Liker / ne plus liker un commentaire
+create or replace function live_liker_com(p_code text, p_com bigint, p_auteur text, p_on boolean)
+returns boolean language plpgsql security definer set search_path = public as $$
+declare a text := trim(coalesce(p_auteur, ''));
+begin
+  if not code_invites_ok(p_code) or char_length(a) not between 1 and 30 or p_on is null then return false; end if;
+  if not exists (select 1 from commentaires where id = p_com and not cache) then return false; end if;
+  insert into com_likes (com_id, auteur, actif) values (p_com, a, p_on)
+  on conflict (com_id, auteur) do update set actif = excluded.actif, maj = now();
+  return true;
 end $$;
 
 -- Masquer un commentaire : seulement les admins
@@ -972,5 +1003,5 @@ begin
   return found;
 end $$;
 
-revoke execute on function live_reagir(text, uuid, text, text), live_commenter(text, uuid, text, text), live_cacher_com(text, bigint) from public;
-grant  execute on function live_reagir(text, uuid, text, text), live_commenter(text, uuid, text, text), live_cacher_com(text, bigint) to anon, authenticated;
+revoke execute on function live_reagir(text, uuid, text, text), live_commenter(text, uuid, text, text, bigint), live_cacher_com(text, bigint), live_liker_com(text, bigint, text, boolean) from public;
+grant  execute on function live_reagir(text, uuid, text, text), live_commenter(text, uuid, text, text, bigint), live_cacher_com(text, bigint), live_liker_com(text, bigint, text, boolean) to anon, authenticated;

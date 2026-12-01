@@ -77,6 +77,15 @@ do $$ declare inv text; pid uuid; f jsonb; cid bigint; begin
   if cid is null then raise exception 'ÉCHEC : commentaire refusé'; end if;
   if live_commenter(inv, pid, 'Tom', repeat('a', 201)) is not null then raise exception 'ÉCHEC : commentaire trop long accepté'; end if;
   if (live_fil(inv)->'commentaires'->-1->>'t') <> 'Trop beaux 😍' then raise exception 'ÉCHEC : commentaire absent du fil'; end if;
+  -- répondre et liker
+  declare r1 bigint; r2 bigint; begin
+    r1 := live_commenter(inv, pid, 'Léa', 'Merci !', cid);
+    r2 := live_commenter(inv, pid, 'Tom', 'De rien', r1);     -- réponse à une réponse : rangée sous l'original
+    if (select reponse_a from commentaires where id = r2) <> cid then raise exception 'ÉCHEC : réponse mal rangée'; end if;
+    if not live_liker_com(inv, cid, 'Léa', true) or not live_liker_com(inv, cid, 'Inès', true) or not live_liker_com(inv, cid, 'Inès', false) then raise exception 'ÉCHEC : like refusé'; end if;
+    if (select count(*) from jsonb_array_elements(live_fil(inv)->'com_likes') x where (x->>'c')::bigint = cid) <> 1 then raise exception 'ÉCHEC : nombre de likes'; end if;
+    if live_liker_com('faux', cid, 'Léa', true) then raise exception 'ÉCHEC : like sans code'; end if;
+  end;
   if live_cacher_com((select code from personnes where prenom = 'Témoin 1'), cid) then raise exception 'ÉCHEC : un non-admin masque un commentaire'; end if;
   if not live_cacher_com((select code from personnes where prenom = 'La mariée'), cid) then raise exception 'ÉCHEC : la mariée ne peut pas masquer'; end if;
   if live_fil(inv)::text like '%Trop beaux%' then raise exception 'ÉCHEC : commentaire masqué encore visible'; end if;

@@ -610,3 +610,24 @@ test("Live : bulles de stories, ❤️ et commentaires", async ({ page }) => {
   await page.click("#stFermer");
   await expect(page.locator('.bulle[data-bulle="tom"]')).not.toHaveClass(/nouveau/);
 });
+
+test("Live : liker un commentaire et y répondre", async ({ page }) => {
+  await page.goto("/?invite=invites");
+  await page.fill("#champPrenom", "Léa");
+  await page.click("#formPrenom button");
+  await page.evaluate(async () => {
+    const img = "data:image/gif;base64,R0lGODlhAQABAAAAACw=";
+    LIVE.demo = [{ id: "p1", auteur: "Tom", type: "photo", fichier: img, miniature: img, cree_le: new Date().toISOString() }];
+    LIVE.demoComs = [{ id: 7, p: "p1", a: "Tom", t: "Regardez-moi ce sapin", d: new Date().toISOString() }];
+    await chargerLive(true);
+  });
+  await page.click('.bulle[data-bulle="tom"]');
+  await page.click("#story [data-st-coms]");
+  await page.click('#story [data-like-com="7"]');
+  await expect(page.locator('#story [data-like-com="7"]')).toHaveText("❤️1");
+  await page.click('#story [data-repondre="7"]');
+  await expect(page.locator("#stCom")).toHaveAttribute("placeholder", "Répondre à Tom…");
+  await page.fill("#stCom", "Il est magnifique");
+  await page.press("#stCom", "Enter");
+  await expect(page.locator("#story .st-coms li.rep")).toContainText("Léa @Tom Il est magnifique");
+});
