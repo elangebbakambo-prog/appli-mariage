@@ -582,3 +582,34 @@ body.menu-ouvert { overflow: hidden; }
 .notifs-equipe p { margin: 0 0 4px; }
 .notif-non { opacity: .8; }
 .btn.relance { background: #FFF3D6; border-color: var(--or-vif); }
+
+/* ---------- Live : bulles de stories, ❤️ et commentaires ---------- */
+.bulles { display: flex; gap: 12px; overflow-x: auto; padding: 4px 2px 12px; scrollbar-width: none; }
+.bulles::-webkit-scrollbar { display: none; }
+.bulle { all: unset; cursor: pointer; flex: none; width: 68px; display: flex; flex-direction: column; align-items: center; gap: 4px; }
+.bulle .anneau { width: 62px; height: 62px; border-radius: 50%; padding: 3px; background: rgba(255,255,255,.25); display: block; }
+.bulle.nouveau .anneau { background: conic-gradient(var(--or-vif), var(--rouge-vif), #3FBF6E, var(--or-vif)); }
+.bulle img { width: 100%; height: 100%; border-radius: 50%; object-fit: cover; border: 2px solid var(--sapin); display: block; }
+.bulle small { max-width: 68px; font-size: .72rem; color: #F4F1E8; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bulle:focus-visible .anneau { outline: 3px solid var(--or-vif); outline-offset: 2px; }
+.vignette .soc { position: absolute; top: 6px; left: 6px; padding: 2px 6px; border-radius: 99px; background: rgba(0,0,0,.55); color: #fff; font-size: .68rem; font-weight: 600; }
+#story .st-segs { display: flex; gap: 4px; }
+#story .seg { flex: 1; height: 3px; background: rgba(255,255,255,.3); border-radius: 2px; overflow: hidden; }
+#story .seg i { display: block; height: 100%; width: 0; background: #fff; }
+#story .seg.fait i { width: 100%; }
+#story .st-pied { display: flex; flex-direction: column; gap: 8px; padding-bottom: max(6px, env(safe-area-inset-bottom)); }
+#story .st-reacts { display: flex; justify-content: center; gap: 6px; flex-wrap: wrap; }
+#story .re { all: unset; cursor: pointer; min-width: 44px; height: 40px; padding: 0 8px; border-radius: 99px; background: rgba(255,255,255,.12); display: inline-flex; align-items: center; justify-content: center; gap: 3px; font-size: 1.25rem; -webkit-tap-highlight-color: transparent; }
+#story .re small { font-size: .75rem; font-weight: 700; color: #E8D3A6; }
+#story .re.on { background: rgba(217,178,95,.35); box-shadow: inset 0 0 0 2px var(--or-vif); }
+#story .st-coms { background: rgba(255,255,255,.08); border-radius: 14px; padding: 10px; }
+#story .st-coms ul { list-style: none; margin: 0 0 8px; padding: 0; max-height: 32vh; overflow-y: auto; display: flex; flex-direction: column; gap: 6px; font-size: .92rem; overflow-wrap: anywhere; }
+#story .st-coms b { color: var(--or-vif); margin-right: 4px; }
+#story .st-com-x { all: unset; cursor: pointer; font-size: .8rem; margin-left: 4px; opacity: .7; }
+#story .st-vide { margin: 0 0 8px; font-size: .85rem; color: rgba(255,255,255,.6); text-align: center; }
+#story .st-form { display: flex; gap: 6px; }
+#story .st-form input { flex: 1; min-width: 0; padding: 10px 14px; border-radius: 99px; border: 1px solid rgba(255,255,255,.3); background: rgba(0,0,0,.4); color: #fff; font: inherit; font-size: 16px; }
+#story .st-form button { all: unset; cursor: pointer; width: 42px; height: 42px; border-radius: 50%; background: var(--or-vif); color: #3A2A08; display: grid; place-items: center; font-weight: 700; }
+.pop-emoji { position: fixed; z-index: 400; font-size: 2rem; pointer-events: none; animation: popEmoji 1.5s ease-out forwards; transform: translate(-50%, 0); }
+@keyframes popEmoji { 0% { opacity: 0; transform: translate(-50%, 0) scale(.6); } 15% { opacity: 1; transform: translate(-50%, -20px) scale(1.2); } 100% { opacity: 0; transform: translate(-50%, -220px) scale(1); } }
+@media (prefers-reduced-motion: reduce) { .pop-emoji { display: none; } }

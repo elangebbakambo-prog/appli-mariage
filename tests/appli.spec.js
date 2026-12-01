@@ -576,3 +576,37 @@ test("Calendrier : un moment avec des gens sûrs (wizz) et un « peut-être » (
   await expect(carte.locator(".cal-rap span")).toHaveText(["⚡ wizz 1 h avant", "🔔 10 min avant"]);
   await expect(carte.locator("[data-dispo]")).toHaveCount(0);   // Témoin 1 est sûr : pas de question
 });
+
+test("Live : bulles de stories, ❤️ et commentaires", async ({ page }) => {
+  await page.goto("/?invite=invites");
+  await page.fill("#champPrenom", "Léa");
+  await page.click("#formPrenom button");
+  await page.evaluate(async () => {
+    const img = "data:image/gif;base64,R0lGODlhAQABAAAAACw=";
+    const t = Date.now();
+    LIVE.demo = [
+      { id: "p1", auteur: "Tom", type: "photo", fichier: img, miniature: img, cree_le: new Date(t - 3000).toISOString() },
+      { id: "p2", auteur: "Tom", type: "photo", fichier: img, miniature: img, cree_le: new Date(t - 2000).toISOString() },
+      { id: "p3", auteur: "Inès", type: "photo", fichier: img, miniature: img, cree_le: new Date(t - 1000).toISOString() }];
+    await chargerLive(true);
+  });
+  await expect(page.locator(".bulle")).toHaveCount(2);
+  await expect(page.locator(".bulle.nouveau")).toHaveCount(2);
+  await page.click('.bulle[data-bulle="tom"]');
+  await expect(page.locator("#story .seg")).toHaveCount(2);              // 2 photos de Tom
+  await page.click('#story [data-re="❤️"]');
+  await expect(page.locator('#story [data-re="❤️"]')).toHaveAttribute("aria-pressed", "true");
+  await page.click("#story [data-st-coms]");
+  await page.fill("#stCom", "Trop beau 😍");
+  await page.press("#stCom", "Enter");
+  await expect(page.locator("#story .st-coms li")).toContainText("Léa Trop beau 😍");
+  await page.click("#stFermer");
+  await expect(page.locator('.vignette[data-post="p1"] .soc')).toHaveText("❤️ 1 · 💬 1");
+  // Tom a encore une photo pas vue : sa bulle reste dorée, et on reprend là où on s'était arrêté
+  await expect(page.locator('.bulle[data-bulle="tom"]')).toHaveClass(/nouveau/);
+  await page.waitForTimeout(500);   // le « clic fantôme » de l'iPhone est ignoré 0,4 s après la fermeture
+  await page.click('.bulle[data-bulle="tom"]');
+  await expect(page.locator("#story .seg").first()).toHaveClass(/fait/);
+  await page.click("#stFermer");
+  await expect(page.locator('.bulle[data-bulle="tom"]')).not.toHaveClass(/nouveau/);
+});

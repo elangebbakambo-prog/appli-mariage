@@ -43,7 +43,7 @@ async function chargerLive(complet) {
     let r;
     if (DEMO_MODE) {
       if (LIVE.invite !== "invites") r = null;
-      else r = { maintenant: new Date().toISOString(), posts: LIVE.demo };
+      else r = { maintenant: new Date().toISOString(), posts: LIVE.demo, reactions: LIVE.demoReac || [], commentaires: LIVE.demoComs || [] };
     } else {
       // 10 s de marge : un post enregistré pendant la requête précédente n'est jamais oublié
       const depuis = complet || !LIVE.depuis ? null : new Date(new Date(LIVE.depuis).getTime() - 10000).toISOString();
@@ -55,11 +55,12 @@ async function chargerLive(complet) {
       LIVE.depuis = r.maintenant;
       if (complet) LIVE.posts.clear();
       for (const p of r.posts) { if (p.cache) LIVE.posts.delete(p.id); else LIVE.posts.set(p.id, p); }
+      fusionnerSocial(r, complet);
     }
   } catch (e) { LIVE.etat = LIVE.posts.size ? "" : "erreur"; }
-  if (signatureLive() !== avant) dessiner();
+  if (signatureLive() !== avant) { dessiner(); majStorySocial(); }
 }
-const signatureLive = () => LIVE.etat + "|" + [...LIVE.posts.keys()].join(",");
+const signatureLive = () => LIVE.etat + "|" + [...LIVE.posts.keys()].join(",") + "|" + signatureSocial();
 const postsTries = () => [...LIVE.posts.values()].sort((a, b) => String(a.cree_le).localeCompare(String(b.cree_le)));
 
 // ---------- Affichage du fil ----------
@@ -81,10 +82,12 @@ function vueLive(invite) {
     <div class="live-tete"><h2>Le live</h2><small>${L.length ? `${L.length} photo${L.length > 1 ? "s" : ""} et vidéo${L.length > 1 ? "s" : ""}` : ""}</small></div>
     ${envoi}
     ${LIVE.etat === "erreur" ? `<p class="err">Impossible de charger le live : vérifie ta connexion.</p>` : ""}
+    ${L.length ? bullesStories() : ""}
     ${L.length ? `<div class="grille">${L.map(p => `<button type="button" class="vignette" data-post="${esc(p.id)}" aria-label="${p.type === "video" ? "Vidéo" : "Photo"} de ${esc(p.auteur)}">
         <img src="${esc(urlMedia(p.miniature))}" alt="" loading="lazy" decoding="async">
         ${p.type === "video" ? `<span class="lecture" aria-hidden="true">▶</span>` : ""}
         ${p.moment ? `<span class="badge-moment" title="${esc(p.moment)}">⚡</span>` : ""}
+        ${compteursVignette(p.id)}
         <span class="qui">${esc(p.auteur)}</span></button>`).join("")}</div>`
       : `<p class="vide">Personne n'a encore posté. Lance-toi ! 🥂</p>`}
     <button class="poster" type="button" data-poster>📸 Poster</button>`;
@@ -212,8 +215,8 @@ async function publier({ type, fichier, miniature, texte }) {
 
 // ---------- Les stories en plein écran ----------
 let story = null, storyMuet = true;
-function ouvrirStory(id) {
-  const list = postsTries(); const i = list.findIndex(p => p.id === id);
+function ouvrirStory(id, liste) {
+  const list = liste || postsTries(); const i = list.findIndex(p => p.id === id);
   if (i < 0) return;
   story = { list, i, t0: Date.now(), pause: false, ecoule: 0 };
   let ov = document.getElementById("story");
@@ -222,7 +225,7 @@ function ouvrirStory(id) {
   dessinerStory(0);
   clearInterval(story.timer);
   story.timer = setInterval(() => {
-    if (!story || story.pause) return;
+    if (!story || story.pause || story.social) return;
     const v = document.getElementById("stVid"), barre = document.getElementById("stBarre");
     if (v) { if (barre && v.duration) barre.style.width = (v.currentTime / v.duration * 100) + "%"; return; }
     const p = Math.min(1, (story.ecoule + Date.now() - story.t0) / PHOTO_DUREE);
@@ -235,6 +238,7 @@ function fermerStory() {
   if (!story) return; clearInterval(story.timer); story = null; storyFermeeA = Date.now();
   const ov = document.getElementById("story"); if (ov) { ov.hidden = true; ov.innerHTML = ""; }
   document.documentElement.classList.remove("plein-ecran");
+  dessiner();   // les bulles déjà vues perdent leur cercle doré
 }
 // Après fermeture, l'iPhone envoie un « clic fantôme » sous le doigt : on l'ignore
 document.addEventListener("click", e => { if (Date.now() - storyFermeeA < 400) { e.stopPropagation(); e.preventDefault(); } }, true);
@@ -251,7 +255,7 @@ function dessinerStory(dir) {
   let heure = ""; try { heure = new Date(p.cree_le).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" }); } catch (e) {}
   const admin = data && data.moi && data.moi.admin && !DEMO_MODE;
   ov.innerHTML = `<div class="st-cadre">
-    <div class="st-barre"><i id="stBarre"></i></div>
+    ${segmentsStory()}
     <div class="st-tete"><div><b>${esc(p.auteur)}</b> <span>${esc(heure)} · ${story.i + 1} / ${story.list.length}</span>${p.moment ? `<span class="st-moment">⚡ ${esc(p.moment)}</span>` : ""}</div>
       <div class="st-btns">
         ${admin ? `<button type="button" class="st-btn" id="stMasquer" aria-label="Masquer ce post">🚫</button>` : ""}
@@ -261,8 +265,10 @@ function dessinerStory(dir) {
       ? `<video id="stVid" class="${anim}" src="${esc(urlMedia(p.fichier))}" poster="${esc(urlMedia(p.miniature))}" playsinline ${storyMuet ? "muted" : ""}></video>`
       : `<img id="stImg" class="${anim}" src="${esc(urlMedia(p.miniature))}" alt="Photo de ${esc(p.auteur)}" draggable="false">`}</div>
     ${p.texte ? `<p class="st-texte">${esc(p.texte)}</p>` : ""}
-    <p class="st-aide">Touche à droite ou à gauche pour changer · glisse vers le bas pour fermer</p>
+    <div class="st-pied" id="stPied">${piedStory(p.id)}</div>
   </div>`;
+  marquerVu(p.id);
+  brancherPied(p.id);
   const img = document.getElementById("stImg"), v = document.getElementById("stVid");
   if (img) {   // la miniature s'affiche tout de suite, la vraie photo la remplace dès qu'elle est là
     const vraie = new Image(); vraie.onload = () => { if (img.isConnected) img.src = vraie.src; }; vraie.src = urlMedia(p.fichier);
@@ -301,7 +307,7 @@ function dessinerStory(dir) {
     reprendre(); };
   zone.onpointercancel = () => { g = null; media.style.transition = ""; media.style.transform = ""; reprendre(); };
 }
-document.addEventListener("keydown", e => { if (!story) return; if (e.key === "Escape") fermerStory(); else if (e.key === "ArrowRight") pasStory(1); else if (e.key === "ArrowLeft") pasStory(-1); });
+document.addEventListener("keydown", e => { if (!story) return; if (e.target && e.target.tagName === "INPUT" && e.key !== "Escape") return; if (e.key === "Escape") fermerStory(); else if (e.key === "ArrowRight") pasStory(1); else if (e.key === "ArrowLeft") pasStory(-1); });
 
 // ---------- Caméra façon Snap (reprise de Vegas) ----------
 // Appui = photo, appui long = vidéo (10 s max). Ensuite : glisser pour changer de filtre, toucher pour écrire, Envoyer.

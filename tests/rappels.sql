@@ -63,3 +63,22 @@ do $$ declare mid bigint; begin
   if not (select dispo from dispos d join personnes p on p.id = d.personne_id where p.prenom = 'Témoin 2' and d.moment_cle like '%camion test') then raise exception 'ÉCHEC : changement d''avis non gardé'; end if;
   raise notice '✅ dire_dispo OK';
 end $$;
+
+-- ❤️ et commentaires du live
+do $$ declare inv text; pid uuid; f jsonb; cid bigint; begin
+  select valeur into inv from reglages where cle = 'code_invites';
+  insert into posts (auteur, type, fichier, miniature) values ('Léa', 'photo', inv || '/00000000-0000-4000-8000-000000000001.jpg', inv || '/00000000-0000-4000-8000-000000000001-m.jpg') returning id into pid;
+  if live_reagir('faux', pid, 'Léa', '❤️') then raise exception 'ÉCHEC : réaction sans le code invités'; end if;
+  if live_reagir(inv, pid, 'Léa', '💩') then raise exception 'ÉCHEC : emoji non autorisé accepté'; end if;
+  if not live_reagir(inv, pid, 'Léa', '❤️') or not live_reagir(inv, pid, 'Tom', '😂') or not live_reagir(inv, pid, 'Léa', '🔥') then raise exception 'ÉCHEC : réaction refusée'; end if;
+  f := live_fil(inv);
+  if (select count(*) from jsonb_array_elements(f->'reactions') x where x->>'p' = pid::text) <> 2 then raise exception 'ÉCHEC : une seule réaction par personne et par post'; end if;
+  cid := live_commenter(inv, pid, 'Tom', 'Trop beaux 😍');
+  if cid is null then raise exception 'ÉCHEC : commentaire refusé'; end if;
+  if live_commenter(inv, pid, 'Tom', repeat('a', 201)) is not null then raise exception 'ÉCHEC : commentaire trop long accepté'; end if;
+  if (live_fil(inv)->'commentaires'->-1->>'t') <> 'Trop beaux 😍' then raise exception 'ÉCHEC : commentaire absent du fil'; end if;
+  if live_cacher_com((select code from personnes where prenom = 'Témoin 1'), cid) then raise exception 'ÉCHEC : un non-admin masque un commentaire'; end if;
+  if not live_cacher_com((select code from personnes where prenom = 'La mariée'), cid) then raise exception 'ÉCHEC : la mariée ne peut pas masquer'; end if;
+  if live_fil(inv)::text like '%Trop beaux%' then raise exception 'ÉCHEC : commentaire masqué encore visible'; end if;
+  raise notice '✅ Réactions et commentaires OK';
+end $$;
