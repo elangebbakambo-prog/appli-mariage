@@ -61,6 +61,9 @@ create table if not exists fiches (
   ordre   int not null default 0
 );
 
+-- Les « chapitres » du live : un moment qui porte un chapitre (ex. « 🥂 Vin d'honneur ») devient une bulle de stories
+alter table moments add column if not exists chapitre text;
+
 -- Un moment « privé » : seulement pour les personnes de « pour », même les autres admins ne le voient pas
 alter table moments add column if not exists prive boolean not null default false;
 
@@ -348,7 +351,7 @@ begin
   if not code_invites_ok(p_code) then return null; end if;
   return jsonb_build_object(
     'moments', coalesce((select jsonb_agg(jsonb_build_object('id', x.id, 'jour', x.jour, 'debut', x.debut, 'fin', x.fin,
-                                                             'titre', x.titre, 'lieu', x.lieu, 'details', x.details)
+                                                             'titre', x.titre, 'lieu', x.lieu, 'details', x.details, 'chapitre', x.chapitre)
                                           order by x.jour, x.debut, x.id)
                          from moments x where x.public), '[]'::jsonb),
     'fiches', coalesce((select jsonb_agg(jsonb_build_object('id', f.id, 'titre', f.titre, 'icone', f.icone, 'contenu', f.contenu)
@@ -904,7 +907,7 @@ begin
   if not code_invites_ok(p_code) then return null; end if;
   return jsonb_build_object(
     'moments', coalesce((select jsonb_agg(jsonb_build_object('id', x.id, 'jour', x.jour, 'debut', x.debut, 'fin', x.fin,
-                                                             'titre', x.titre, 'lieu', x.lieu, 'details', x.details)
+                                                             'titre', x.titre, 'lieu', x.lieu, 'details', x.details, 'chapitre', x.chapitre)
                                           order by x.jour, x.debut, x.id)
                          from moments x where x.public), '[]'::jsonb),
     'fiches', coalesce((select jsonb_agg(jsonb_build_object('id', f.id, 'titre', f.titre, 'icone', f.icone, 'contenu', f.contenu)

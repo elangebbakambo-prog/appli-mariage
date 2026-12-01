@@ -256,7 +256,7 @@ function dessinerStory(dir) {
   const admin = data && data.moi && data.moi.admin && !DEMO_MODE;
   ov.innerHTML = `<div class="st-cadre">
     ${segmentsStory()}
-    <div class="st-tete"><div><b>${esc(p.auteur)}</b> <span>${esc(heure)} · ${story.i + 1} / ${story.list.length}</span>${p.moment ? `<span class="st-moment">⚡ ${esc(p.moment)}</span>` : ""}</div>
+    <div class="st-tete"><div><b>${esc(p.auteur)}</b> <span>${esc(heure)}</span>${p.moment ? `<span class="st-moment">⚡ ${esc(p.moment)}</span>` : ""}</div>
       <div class="st-btns">
         ${admin ? `<button type="button" class="st-btn" id="stMasquer" aria-label="Masquer ce post">🚫</button>` : ""}
         ${p.type === "video" ? `<button type="button" class="st-btn" id="stSon" aria-label="Son">${storyMuet ? "🔇" : "🔊"}</button>` : ""}

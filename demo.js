@@ -20,11 +20,11 @@ window.DEMO = {
   ],
   moments: [
     { id: 1, debut: "08:00", fin: "10:00", titre: "Installation de la salle", lieu: "Salle de réception", details: "Déco des tables, plan de table, livre d'or.", pour: ["Témoin", "Traiteur"] },
-    { id: 2, debut: "14:00", fin: "15:00", titre: "Cérémonie", public: true, lieu: "Mairie", details: "Arriver 15 min avant. Les témoins signent le registre.", pour: [] },
-    { id: 3, debut: "16:00", fin: "18:30", titre: "Vin d'honneur", public: true, lieu: "Salle de réception", details: "", pour: [] },
+    { id: 2, debut: "14:00", fin: "15:00", titre: "Cérémonie", chapitre: "⛪ Cérémonie", public: true, lieu: "Mairie", details: "Arriver 15 min avant. Les témoins signent le registre.", pour: [] },
+    { id: 3, debut: "16:00", fin: "18:30", titre: "Vin d'honneur", chapitre: "🥂 Vin d'honneur", public: true, lieu: "Salle de réception", details: "", pour: [] },
     { id: 4, debut: "19:30", fin: null, titre: "Entrée des mariés", public: true, lieu: "Salle de réception", details: "Le DJ lance la musique d'entrée au signal des témoins.", pour: [] },
-    { id: 5, debut: "20:00", fin: "22:30", titre: "Dîner", public: true, lieu: "Salle de réception", details: "", pour: [] },
-    { id: 6, debut: "23:00", fin: null, titre: "Ouverture du bal", public: true, lieu: "Piste de danse", details: "", pour: [] }
+    { id: 5, debut: "20:00", fin: "22:30", titre: "Dîner", chapitre: "🍽️ Repas", public: true, lieu: "Salle de réception", details: "", pour: [] },
+    { id: 6, debut: "23:00", fin: null, titre: "Ouverture du bal", chapitre: "💃 Soirée", public: true, lieu: "Piste de danse", details: "", pour: [] }
   ],
   taches: [
     { id: 1, titre: "Récupérer les alliances", details: "Chez la mariée, la veille au soir.", heure: null, role: "Témoin" },

@@ -37,36 +37,52 @@ function marquerVu(id) {
   try { STOCKAGE.setItem("mariage-vus", JSON.stringify([...VUS].slice(-3000))); } catch (e) {}
 }
 
-// ---------- Les bulles en haut du live : une par personne, cerclée d'or s'il y a du nouveau ----------
-function groupesAuteurs() {
-  const G = new Map();
-  for (const p of postsTries()) { const k = p.auteur.toLowerCase(); if (!G.has(k)) G.set(k, []); G.get(k).push(p); }
-  return [...G.values()].map(L => ({ auteur: L[L.length - 1].auteur, posts: L, dernier: L[L.length - 1], nouveau: L.some(p => !VUS.has(p.id)) }))
-    .sort((a, b) => (b.nouveau - a.nouveau) || String(b.dernier.cree_le).localeCompare(String(a.dernier.cree_le)));
+// ---------- Les bulles en haut du live : une par moment de la journée (⛪ Cérémonie, 🥂 Vin d'honneur…) ----------
+// Les chapitres viennent du programme (moments qui ont un « chapitre ») ; une photo va dans le dernier chapitre commencé
+// quand elle a été postée. Avant le premier : « ✨ Préparatifs ». Sans programme : une bulle par heure.
+function chapitresProgramme() {
+  const M = (modeInvite() ? (INFOS.data && INFOS.data.moments) : data && data.moments) || [];
+  return M.filter(x => x.chapitre).map(x => ({ nom: x.chapitre, t: new Date(jourDe(x) + "T" + String(x.debut).slice(0, 5) + ":00").getTime() }))
+    .filter(c => !isNaN(c.t)).sort((a, b) => a.t - b.t);
+}
+function chapitreDe(p, C) {
+  const t = new Date(p.cree_le).getTime();
+  if (C.length) { let c = null; for (const x of C) if (x.t <= t) c = x; return c ? c.nom : "✨ Préparatifs"; }
+  try { return "🕒 " + new Date(p.cree_le).toLocaleTimeString("fr-FR", { hour: "2-digit" }).replace(/\D+$/, "") + "h"; } catch (e) { return "📸 Le live"; }
+}
+function groupesChapitres() {
+  const C = chapitresProgramme(), G = new Map();
+  for (const p of postsTries()) { const k = chapitreDe(p, C); p.chapitre = k; if (!G.has(k)) G.set(k, []); G.get(k).push(p); }
+  // « En direct » : le chapitre dans lequel on est maintenant (s'il a commencé il y a moins de 6 h)
+  const now = Date.now(); let direct = null;
+  for (const c of C) if (c.t <= now && now - c.t < 6 * 3600000) direct = c.nom;
+  return [...G].map(([nom, L]) => ({ nom, posts: L, dernier: L[L.length - 1], nouveau: L.some(p => !VUS.has(p.id)), direct: nom === direct }));
 }
 function bullesStories() {
-  const G = groupesAuteurs(); if (!G.length) return "";
-  return `<div class="bulles" role="list">${G.map(g => `<button type="button" class="bulle ${g.nouveau ? "nouveau" : ""}" data-bulle="${esc(g.auteur.toLowerCase())}" role="listitem" aria-label="Stories de ${esc(g.auteur)}${g.nouveau ? " (nouveau)" : ""}">
-      <span class="anneau"><img src="${esc(urlMedia(g.dernier.miniature))}" alt="" loading="lazy" decoding="async"></span><small>${esc(g.auteur)}</small></button>`).join("")}</div>`;
+  const G = groupesChapitres(); if (!G.length) return "";
+  return `<div class="bulles" role="list">${G.map(g => `<button type="button" class="bulle ${g.nouveau ? "nouveau" : ""}" data-bulle="${esc(g.nom)}" role="listitem" aria-label="${esc(g.nom)} : ${g.posts.length} photo${g.posts.length > 1 ? "s" : ""}${g.nouveau ? ", nouveau" : ""}">
+      <span class="anneau"><img src="${esc(urlMedia(g.dernier.miniature))}" alt="" loading="lazy" decoding="async">${g.direct ? `<em class="direct">En direct</em>` : ""}</span><small>${esc(g.nom)}</small></button>`).join("")}</div>`;
 }
 document.addEventListener("click", e => {
   const b = e.target.closest("[data-bulle]"); if (!b) return;
-  const G = groupesAuteurs(), liste = G.flatMap(g => g.posts);
-  const g = G.find(x => x.auteur.toLowerCase() === b.dataset.bulle); if (!g) return;
+  const G = groupesChapitres(), liste = G.flatMap(g => g.posts);
+  const g = G.find(x => x.nom === b.dataset.bulle); if (!g) return;
   const debut = g.posts.find(p => !VUS.has(p.id)) || g.posts[0];
   ouvrirStory(debut.id, liste);
 });
 
-// Les petits traits en haut de la story : un par photo de la même personne (comme Insta)
+// Les petits traits en haut de la story : un par photo du même chapitre (une seule barre s'il y en a beaucoup)
 function segmentsStory() {
   if (!story) return "";
-  const L = story.list, i = story.i, qui = L[i].auteur.toLowerCase();
+  const L = story.list, i = story.i, C = chapitresProgramme(), cle = p => p.chapitre || chapitreDe(p, C), k0 = cle(L[i]);
   let a = i, b = i;
-  while (a > 0 && L[a - 1].auteur.toLowerCase() === qui) a--;
-  while (b < L.length - 1 && L[b + 1].auteur.toLowerCase() === qui) b++;
+  while (a > 0 && cle(L[a - 1]) === k0) a--;
+  while (b < L.length - 1 && cle(L[b + 1]) === k0) b++;
+  const titre = `<p class="st-chap">${esc(k0)} · ${i - a + 1} / ${b - a + 1}</p>`;
+  if (b - a + 1 > 25) return `<div class="st-segs"><span class="seg"><i id="stBarre"></i></span></div>${titre}`;
   const segs = [];
   for (let k = a; k <= b; k++) segs.push(`<span class="seg ${k < i ? "fait" : ""}">${k === i ? `<i id="stBarre"></i>` : "<i></i>"}</span>`);
-  return `<div class="st-segs">${segs.join("")}</div>`;
+  return `<div class="st-segs">${segs.join("")}</div>${titre}`;
 }
 
 // ---------- Le bas de la story : réactions, commentaires ----------

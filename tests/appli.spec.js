@@ -577,23 +577,25 @@ test("Calendrier : un moment avec des gens sûrs (wizz) et un « peut-être » (
   await expect(carte.locator("[data-dispo]")).toHaveCount(0);   // Témoin 1 est sûr : pas de question
 });
 
-test("Live : bulles de stories, ❤️ et commentaires", async ({ page }) => {
+test("Live : une bulle par moment de la journée, ❤️ et commentaires", async ({ page }) => {
   await page.goto("/?invite=invites");
   await page.fill("#champPrenom", "Léa");
   await page.click("#formPrenom button");
   await page.evaluate(async () => {
     const img = "data:image/gif;base64,R0lGODlhAQABAAAAACw=";
-    const t = Date.now();
+    const h = (hh, mm) => new Date(CFG.date + "T" + hh + ":" + mm + ":00").toISOString();
     LIVE.demo = [
-      { id: "p1", auteur: "Tom", type: "photo", fichier: img, miniature: img, cree_le: new Date(t - 3000).toISOString() },
-      { id: "p2", auteur: "Tom", type: "photo", fichier: img, miniature: img, cree_le: new Date(t - 2000).toISOString() },
-      { id: "p3", auteur: "Inès", type: "photo", fichier: img, miniature: img, cree_le: new Date(t - 1000).toISOString() }];
-    await chargerLive(true);
+      { id: "p0", auteur: "Eva", type: "photo", fichier: img, miniature: img, cree_le: h("10", "00") },   // avant la cérémonie
+      { id: "p1", auteur: "Tom", type: "photo", fichier: img, miniature: img, cree_le: h("14", "10") },   // cérémonie
+      { id: "p2", auteur: "Inès", type: "photo", fichier: img, miniature: img, cree_le: h("14", "20") },
+      { id: "p3", auteur: "Tom", type: "photo", fichier: img, miniature: img, cree_le: h("16", "30") }];  // vin d'honneur
+    await chargerInfos(); await chargerLive(true);
   });
-  await expect(page.locator(".bulle")).toHaveCount(2);
-  await expect(page.locator(".bulle.nouveau")).toHaveCount(2);
-  await page.click('.bulle[data-bulle="tom"]');
-  await expect(page.locator("#story .seg")).toHaveCount(2);              // 2 photos de Tom
+  await expect(page.locator(".bulle small")).toHaveText(["✨ Préparatifs", "⛪ Cérémonie", "🥂 Vin d'honneur"]);
+  await expect(page.locator(".bulle.nouveau")).toHaveCount(3);
+  await page.click('.bulle[data-bulle="⛪ Cérémonie"]');
+  await expect(page.locator("#story .seg")).toHaveCount(2);              // 2 photos pendant la cérémonie
+  await expect(page.locator("#story .st-chap")).toHaveText("⛪ Cérémonie · 1 / 2");
   await page.click('#story [data-re="❤️"]');
   await expect(page.locator('#story [data-re="❤️"]')).toHaveAttribute("aria-pressed", "true");
   await page.click("#story [data-st-coms]");
@@ -602,13 +604,13 @@ test("Live : bulles de stories, ❤️ et commentaires", async ({ page }) => {
   await expect(page.locator("#story .st-coms li")).toContainText("Léa Trop beau 😍");
   await page.click("#stFermer");
   await expect(page.locator('.vignette[data-post="p1"] .soc')).toHaveText("❤️ 1 · 💬 1");
-  // Tom a encore une photo pas vue : sa bulle reste dorée, et on reprend là où on s'était arrêté
-  await expect(page.locator('.bulle[data-bulle="tom"]')).toHaveClass(/nouveau/);
+  // il reste une photo pas vue dans « Cérémonie » : on reprend là où on s'était arrêté
+  await expect(page.locator('.bulle[data-bulle="⛪ Cérémonie"]')).toHaveClass(/nouveau/);
   await page.waitForTimeout(500);   // le « clic fantôme » de l'iPhone est ignoré 0,4 s après la fermeture
-  await page.click('.bulle[data-bulle="tom"]');
-  await expect(page.locator("#story .seg").first()).toHaveClass(/fait/);
+  await page.click('.bulle[data-bulle="⛪ Cérémonie"]');
+  await expect(page.locator("#story .st-chap")).toHaveText("⛪ Cérémonie · 2 / 2");
   await page.click("#stFermer");
-  await expect(page.locator('.bulle[data-bulle="tom"]')).not.toHaveClass(/nouveau/);
+  await expect(page.locator('.bulle[data-bulle="⛪ Cérémonie"]')).not.toHaveClass(/nouveau/);
 });
 
 test("Live : liker un commentaire et y répondre", async ({ page }) => {
@@ -621,7 +623,7 @@ test("Live : liker un commentaire et y répondre", async ({ page }) => {
     LIVE.demoComs = [{ id: 7, p: "p1", a: "Tom", t: "Regardez-moi ce sapin", d: new Date().toISOString() }];
     await chargerLive(true);
   });
-  await page.click('.bulle[data-bulle="tom"]');
+  await page.click(".bulle");
   await page.click("#story [data-st-coms]");
   await page.click('#story [data-like-com="7"]');
   await expect(page.locator('#story [data-like-com="7"]')).toHaveText("❤️1");
