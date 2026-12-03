@@ -50,13 +50,16 @@ function demoEspace(c) {
   if (!m) return null;
   let coches = {};
   try { coches = JSON.parse(STOCKAGE.getItem("mariage-demo-coches") || "{}"); } catch (e) {}
-  const mien = t => m.admin || (t.prenom ? t.prenom === m.prenom : t.role ? t.role.toLowerCase() === m.role.toLowerCase()
-    : (t.pour || []).length > 0 && concerne(t.pour, m.role, m.prenom, m.groupes));
+  const pourQui = (t, q) => t.prenom ? t.prenom === q.prenom : t.role ? t.role.toLowerCase() === q.role.toLowerCase()
+    : (t.pour || []).length > 0 && concerne(t.pour, q.role, q.prenom, q.groupes || []);
+  const mien = t => m.admin || pourQui(t, m);
+  const qui = t => D.personnes.filter(q => pourQui(t, q)).map(q => q.prenom).sort();
   return {
     moi: { prenom: m.prenom, role: m.role, admin: m.admin, photo: m.photo || null, groupes: m.groupes || [] },
     ma_table: m.nom_plan ? (() => { const p = (D.plan || []).find(x => x.nom === m.nom_plan); return p ? { nom: p.nom, detail: demoDetail(p.table) } : null; })() : null,
-    moments: D.moments.filter(x => m.admin || concerne(x.pour, m.role, m.prenom, m.groupes)),
-    taches: D.taches.filter(mien).map(t => Object.assign({ pour: t.prenom || t.role, fait: false }, t, coches[t.id] || {})),
+    moments: D.moments.filter(x => m.admin || concerne(x.pour, m.role, m.prenom, m.groupes))
+      .map(x => (x.pour || []).length ? Object.assign({}, x, { qui: D.personnes.filter(q => concerne(x.pour, q.role, q.prenom, q.groupes || [])).map(q => q.prenom).sort() }) : x),
+    taches: D.taches.filter(mien).map(t => Object.assign({ pour: t.prenom || t.role, fait: false }, t, { qui: qui(t) }, coches[t.id] || {})),
     fiches: (D.fiches || []).filter(f => m.admin || f.public || (f.pour.length && concerne(f.pour, m.role, m.prenom))),
     contacts: (D.contacts || []).filter(x => m.admin || concerne(x.pour, m.role, m.prenom, m.groupes)),
     equipe: m.admin ? D.personnes.map((p, i) => Object.assign({ notif: i % 2 === 0 }, p)) : null,
@@ -161,6 +164,7 @@ function ligneTache(t) {
         <small class="meta">${t.heure ? "🕒 " + hhmm(t.heure) : ""}${data.moi.admin && t.pour ? (t.heure ? " · " : "") + esc([].concat(t.pour).join(", ")) : ""}${qui}</small>
       </span>
     </label>
+    ${avecQui(t.qui)}
   </li>`;
 }
 
@@ -311,3 +315,20 @@ setInterval(() => { if (jourJ() <= 0 && ((data && onglet === "programme") || (mo
 setInterval(() => { if (!document.hidden && !story && (modeInvite() || (data && onglet === "live"))) chargerLive(); }, 15000);
 
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
+
+// « Avec qui ? » : les personnes sur la même tâche (ou le même moment), et un bouton pour toutes les wizzer
+function avecQui(liste) {
+  const moi = data && data.moi && data.moi.prenom;
+  const L = (liste || []).filter(p => p !== moi);
+  if (!L.length) return "";
+  const nomsWizz = L.filter(p => (data.annuaire || []).some(a => a.prenom === p));
+  const bouton = nomsWizz.length ? `<button type="button" class="btn avec-wizz" data-wizz-gens="${esc(nomsWizz.join("|"))}">⚡ Wizzer ${nomsWizz.length > 1 ? "les " + nomsWizz.length : esc(nomsWizz[0])}</button>` : "";
+  if (L.length <= 3) return `<div class="avec"><span>👥 Avec ${esc(L.join(", "))}</span>${bouton}</div>`;
+  return `<details class="avec"><summary>👥 Avec ${esc(L.slice(0, 2).join(", "))} et ${L.length - 2} autres</summary>
+    <p>${L.map(p => `<span class="avec-nom">${esc(p)}</span>`).join("")}</p>${bouton}</details>`;
+}
+document.addEventListener("click", e => {
+  const b = e.target.closest("[data-wizz-gens]"); if (!b) return;
+  WIZZ.choix = new Set(b.dataset.wizzGens.split("|")); WIZZ.lieu = "";
+  popupTable(composerWizz(), "Envoyer un wizz");
+});

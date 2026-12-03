@@ -121,6 +121,10 @@ begin
     if mon_espace(c_mariee)::text like '%Répétition secrète%' then raise exception 'ÉCHEC : un admin voit le moment privé d''un autre'; end if;
     if mon_espace((select code from codes where prenom = 'Elange'))::text not like '%Répétition secrète%' then raise exception 'ÉCHEC : Elange ne voit pas son moment privé'; end if;
 
+    -- Chaque tâche dit qui est dessus
+    if not exists (select 1 from jsonb_array_elements(mon_espace(c_mariee)->'taches') x where jsonb_array_length(x->'qui') > 1) then
+      raise exception 'ÉCHEC : les tâches ne disent pas qui est dessus'; end if;
+
     if infos_invites('faux') is not null or infos_invites(c_temoin) is not null then raise exception 'ÉCHEC : infos invités sans le code invités'; end if;
     r := infos_invites(inv);
     if r::text like '%Fiche DJ%' then raise exception 'ÉCHEC : les invités voient la fiche DJ'; end if;

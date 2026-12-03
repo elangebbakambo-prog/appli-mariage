@@ -141,7 +141,11 @@ begin
     'invite', (select valeur from reglages where cle = 'code_invites'),
 
     'moments', coalesce((
-      select jsonb_agg(to_jsonb(x) || case when cardinality(x.dispo_pour) > 0 then jsonb_build_object(
+      select jsonb_agg(to_jsonb(x)
+             || case when cardinality(x.pour) > 0 then jsonb_build_object('qui',
+                  (select coalesce(jsonb_agg(q.prenom order by q.prenom), '[]'::jsonb) from personnes q where concerne(x.pour, q.role, q.prenom, q.groupes)))
+                else '{}'::jsonb end
+             || case when cardinality(x.dispo_pour) > 0 then jsonb_build_object(
                'dispos', (select coalesce(jsonb_agg(p.prenom order by d.le), '[]'::jsonb) from dispos d join personnes p on p.id = d.personne_id
                           where d.moment_cle = moment_cle(x.jour, x.debut, x.titre) and d.dispo),
                'ma_dispo', (select d.dispo from dispos d where d.moment_cle = moment_cle(x.jour, x.debut, x.titre) and d.personne_id = m.id))
@@ -161,7 +165,9 @@ begin
                jsonb_build_object('id', t.id, 'titre', t.titre, 'details', t.details, 'heure', t.heure,
                                   'fait', t.fait, 'fait_par', t.fait_par, 'fait_le', t.fait_le,
                                   'section', t.section,
-                                  'pour', coalesce(p.prenom, t.role, array_to_string(t.pour, ', ')))
+                                  'pour', coalesce(p.prenom, t.role, array_to_string(t.pour, ', ')),
+                                  -- qui est sur cette tâche (pour savoir avec qui on est, et les wizzer)
+                                  'qui', (select coalesce(jsonb_agg(q.prenom order by q.prenom), '[]'::jsonb) from personnes q where tache_pour_moi(t, q)))
                order by t.id)
       from taches t left join personnes p on p.id = t.personne_id
       where m.admin or tache_pour_moi(t, m)), '[]'::jsonb),

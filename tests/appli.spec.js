@@ -633,3 +633,15 @@ test("Live : liker un commentaire et y répondre", async ({ page }) => {
   await page.press("#stCom", "Enter");
   await expect(page.locator("#story .st-coms li.rep")).toContainText("Léa @Tom Il est magnifique");
 });
+
+test("Tâches : on voit avec qui on est, et on peut tous les wizzer", async ({ page }) => {
+  await page.goto("/?code=temoin");
+  await page.click("[data-onglet=taches]");
+  const avec = page.locator(".tache .avec").first();
+  await expect(avec).toContainText("Avec");
+  await expect(avec).not.toContainText("Témoin 1");          // pas soi-même
+  if (await avec.locator("summary").count()) await avec.locator("summary").click();   // ouvrir s'il y a beaucoup de monde
+  await avec.locator("[data-wizz-gens]").click();
+  await expect(page.locator("#popupTable")).toContainText("À qui ?");
+  await expect(page.locator('#popupTable .wz-puce.on').first()).toBeVisible();
+});

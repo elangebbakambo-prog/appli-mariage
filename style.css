@@ -627,3 +627,17 @@ body.menu-ouvert { overflow: hidden; }
 .bulle { width: 76px; }
 .bulle .direct { position: absolute; left: 50%; bottom: -6px; transform: translateX(-50%); padding: 1px 6px; border-radius: 6px; background: var(--rouge-vif); color: #fff; font: 700 .58rem/1.4 var(--corps); font-style: normal; text-transform: uppercase; letter-spacing: .03em; white-space: nowrap; border: 2px solid var(--sapin); }
 #story .st-chap { margin: 0; font-size: .78rem; color: rgba(255,255,255,.7); }
+
+/* ---------- « Avec qui ? » sur les tâches et le programme ---------- */
+.avec { margin: 8px 0 0 40px; font-size: .85rem; color: var(--doux); display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; }
+details.avec { display: block; }
+details.avec summary { cursor: pointer; list-style: none; }
+details.avec summary::-webkit-details-marker { display: none; }
+details.avec summary::after { content: " ▾"; }
+details.avec[open] summary::after { content: " ▴"; }
+details.avec p { display: flex; flex-wrap: wrap; gap: 5px; margin: 8px 0; }
+.avec-nom { padding: 2px 9px; border-radius: 99px; background: #EEF4F0; color: var(--sapin); }
+.avec-wizz { padding: 5px 12px; font-size: .82rem; }
+.moment .avec, .frise .avec { margin-left: 0; }
+.tache .avec { margin: 0; padding: 0 14px 12px 54px; background: var(--carte); border: 1px solid rgba(217,178,95,.55); border-top: 0; border-radius: 0 0 14px 14px; box-shadow: 0 6px 18px rgba(0,0,0,.18); }
+.tache:has(.avec) label { border-bottom: 0; border-bottom-left-radius: 0; border-bottom-right-radius: 0; box-shadow: none; }
