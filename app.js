@@ -152,14 +152,14 @@ function ecranCode() {
 
 function vueProgramme() { return carteMaTable() + frise(data.moments, data.moi.admin); }
 
-function ligneTache(t) {
+function ligneTache(t, badge) {
   const qui = t.fait && t.fait_par ? ` · fait par ${esc(t.fait_par)}` : "";
   return `<li class="tache ${t.fait ? "faite" : ""}">
     <label>
       <input type="checkbox" data-tache="${t.id}" ${t.fait ? "checked" : ""}>
       <span class="case" aria-hidden="true"></span>
       <span class="txt">
-        <b>${esc(t.titre)}</b>
+        ${badge && !t.fait ? `<em class="badge-t ${badge.cls}">${esc(badge.txt)}</em>` : ""}<b>${esc(t.titre)}</b>
         ${t.details ? `<small>${esc(t.details)}</small>` : ""}
         <small class="meta">${t.heure ? "🕒 " + hhmm(t.heure) : ""}${data.moi.admin && t.pour ? (t.heure ? " · " : "") + esc([].concat(t.pour).join(", ")) : ""}${qui}</small>
       </span>
@@ -180,7 +180,13 @@ function vueTaches() {
     groupes.get(g).push(t);
   }
   const parHeure = L => L.slice().sort((a, b) => (a.heure ? 1 : 0) - (b.heure ? 1 : 0) || String(a.heure || "").localeCompare(String(b.heure || "")));
-  return `${lienChecklistPhotos()}<p class="resume">${reste ? `<b>${reste}</b> à faire sur ${T.length}` : "Tout est fait 🎉"}</p>
+  const vue = STOCKAGE.getItem("mariage-vue-taches") || "heure";
+  const bascule = `<div class="bascule" role="group" aria-label="Ranger les tâches">
+      <button type="button" data-vue-taches="heure" aria-pressed="${vue === "heure"}">🕒 Dans l'ordre</button>
+      <button type="button" data-vue-taches="lieu" aria-pressed="${vue === "lieu"}">📍 Par lieu</button></div>`;
+  const entete = `${lienChecklistPhotos()}${bascule}<p class="resume">${reste ? `<b>${reste}</b> à faire sur ${T.length}` : "Tout est fait 🎉"}</p>`;
+  if (vue === "heure") return entete + tachesDansLOrdre(T);
+  return `${entete}
     ${[...groupes].map(([g, L]) => {
       const faites = L.filter(t => t.fait).length;
       return `<h3 class="sous">${esc(g)} <small>${faites}/${L.length}</small></h3><ul class="taches">${parHeure(L).map(ligneTache).join("")}</ul>`;
@@ -331,4 +337,50 @@ document.addEventListener("click", e => {
   const b = e.target.closest("[data-wizz-gens]"); if (!b) return;
   WIZZ.choix = new Set(b.dataset.wizzGens.split("|")); WIZZ.lieu = "";
   popupTable(composerWizz(), "Envoyer un wizz");
+});
+
+// ---------- Les tâches « dans l'ordre » : par jour, puis par heure ; ce qui presse en premier ----------
+// Le jour vient de la section (« Vendredi · … », « Jeudi », « Dimanche », « Avant le mariage ») ; sinon c'est le jour J.
+function jourTache(t) {
+  const s = String(t.section || "").toLowerCase();
+  const decale = n => { const d = new Date(CFG.date + "T12:00:00"); d.setDate(d.getDate() + n); return d.toISOString().slice(0, 10); };
+  if (s.startsWith("avant")) return "0-avant";
+  if (s.startsWith("mercredi")) return decale(-3);
+  if (s.startsWith("jeudi")) return decale(-2);
+  if (s.startsWith("vendredi")) return decale(-1);
+  if (s.startsWith("dimanche")) return decale(1);
+  return CFG.date;
+}
+function badgeTache(t, jour) {
+  if (t.fait || !t.heure || jour === "0-avant") return null;
+  const quand = new Date(jour + "T" + String(t.heure).slice(0, 5) + ":00").getTime(), dt = quand - Date.now();
+  if (isNaN(quand)) return null;
+  if (dt < 0 && dt > -12 * 3600000) return { cls: "retard", txt: "⚠️ En retard" };
+  if (dt >= 0 && dt <= 3600000) return { cls: "bientot", txt: "⏰ Dans " + Math.max(1, Math.round(dt / 60000)) + " min" };
+  return null;
+}
+function tachesDansLOrdre(T) {
+  const J = new Map();
+  for (const t of T) { const j = jourTache(t); if (!J.has(j)) J.set(j, []); J.get(j).push(t); }
+  const titreJour = j => j === "0-avant" ? "📝 Avant le mariage" : (j === CFG.date ? "💍 " : "") + nomJour(j);
+  // « Maintenant » : les 3 prochaines tâches pas faites de la semaine (celles en retard d'abord)
+  const toutes = [...J].sort((a, b) => a[0].localeCompare(b[0]))
+    .flatMap(([j, L]) => L.slice().sort((a, b) => String(a.heure || "99").localeCompare(String(b.heure || "99"))).map(t => ({ t, j })));
+  const urgentes = toutes.filter(({ t, j }) => badgeTache(t, j));
+  const prochaines = urgentes.slice(0, 3);
+  return `${prochaines.length ? `<section class="carte maintenant-t"><h3>⚡ Maintenant</h3><ul class="taches">${prochaines.map(({ t, j }) => ligneTache(t, badgeTache(t, j))).join("")}</ul></section>` : ""}
+    ${[...J].sort((a, b) => a[0].localeCompare(b[0])).map(([j, L]) => {
+      const avecH = L.filter(t => t.heure).sort((a, b) => String(a.heure).localeCompare(String(b.heure)));
+      const sansH = L.filter(t => !t.heure);
+      const ordre = L2 => L2.filter(t => !t.fait).concat(L2.filter(t => t.fait));   // ce qui est fait descend
+      const faites = L.filter(t => t.fait).length;
+      return `<h3 class="sous">${esc(titreJour(j))} <small>${faites}/${L.length}</small></h3>
+        ${avecH.length ? `<ul class="taches">${avecH.map(t => ligneTache(t, badgeTache(t, j))).join("")}</ul>` : ""}
+        ${sansH.length ? `${avecH.length ? `<p class="petit sans-h">Dans la journée, sans heure précise :</p>` : ""}<ul class="taches">${ordre(sansH).map(t => ligneTache(t)).join("")}</ul>` : ""}`;
+    }).join("")}`;
+}
+document.addEventListener("click", e => {
+  const b = e.target.closest("[data-vue-taches]"); if (!b) return;
+  try { STOCKAGE.setItem("mariage-vue-taches", b.dataset.vueTaches); } catch (err) {}
+  dessiner();
 });

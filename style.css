@@ -641,3 +641,15 @@ details.avec p { display: flex; flex-wrap: wrap; gap: 5px; margin: 8px 0; }
 .moment .avec, .frise .avec { margin-left: 0; }
 .tache .avec { margin: 0; padding: 0 14px 12px 54px; background: var(--carte); border: 1px solid rgba(217,178,95,.55); border-top: 0; border-radius: 0 0 14px 14px; box-shadow: 0 6px 18px rgba(0,0,0,.18); }
 .tache:has(.avec) label { border-bottom: 0; border-bottom-left-radius: 0; border-bottom-right-radius: 0; box-shadow: none; }
+
+/* ---------- Tâches : « Dans l'ordre » / « Par lieu » ---------- */
+.bascule { display: flex; gap: 6px; margin: 0 0 10px; padding: 4px; border-radius: 99px; background: rgba(255,255,255,.12); }
+.bascule button { all: unset; cursor: pointer; flex: 1; text-align: center; padding: 9px 10px; border-radius: 99px; color: #F4F1E8; font-weight: 600; font-size: .92rem; }
+.bascule button[aria-pressed="true"] { background: #FFF8EA; color: var(--sapin); }
+.bascule button:focus-visible { outline: 3px solid var(--or-vif); }
+.badge-t { align-self: flex-start; display: inline-block; margin: 0 0 3px; padding: 2px 8px; border-radius: 99px; font-size: .75rem; font-style: normal; font-weight: 700; }
+.badge-t.retard { background: var(--rouge-vif); color: #fff; }
+.badge-t.bientot { background: #FFF3D6; color: #7A5A12; }
+.maintenant-t { margin-bottom: 14px; }
+.maintenant-t h3 { margin: 0 0 8px; color: var(--rouge-vif); }
+.sans-h { margin: 10px 4px 6px; color: rgba(255,255,255,.75); }

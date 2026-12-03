@@ -29,7 +29,7 @@ test("Un témoin ne voit que ce qui le concerne", async ({ page }) => {
   await page.click("[data-onglet=taches]");
   await expect(page.locator(".tache")).toHaveCount(4);
   await expect(page.getByText("Tester le son")).toHaveCount(0);        // tâche du DJ
-  await expect(page.locator(".sous", { hasText: "Vendredi · Salle principale" })).toBeVisible();  // tâche du groupe Team
+  await expect(page.locator(".sous", { hasText: "Vendredi" })).toBeVisible();  // tâche du groupe Team (rangée au vendredi)
 });
 
 test("Le DJ ne voit pas l'installation réservée aux témoins", async ({ page }) => {
@@ -644,4 +644,26 @@ test("Tâches : on voit avec qui on est, et on peut tous les wizzer", async ({ p
   await avec.locator("[data-wizz-gens]").click();
   await expect(page.locator("#popupTable")).toContainText("À qui ?");
   await expect(page.locator('#popupTable .wz-puce.on').first()).toBeVisible();
+});
+
+test("Tâches « dans l'ordre » : par jour et par heure, avec ce qui presse en premier", async ({ page }) => {
+  await page.goto("/?code=mariee");
+  await expect(page.getByText("Salut")).toBeVisible();
+  await page.evaluate(() => {
+    const now = new Date(), hh = d => String(d.getHours()).padStart(2, "0") + ":" + String(d.getMinutes()).padStart(2, "0");
+    CFG.date = now.toISOString().slice(0, 10);            // on fait comme si c'était le jour J
+    data.taches = [
+      { id: 1, titre: "Accueillir le DJ", heure: hh(new Date(now.getTime() + 20 * 60000)), section: "Louise", qui: [] },
+      { id: 2, titre: "Allumer la cheminée", heure: hh(new Date(now.getTime() - 30 * 60000)), section: "Isma", qui: [] },
+      { id: 3, titre: "Sortir les tables", section: "Vendredi · Salle principale", qui: [] },
+      { id: 4, titre: "Payer l'hôtel", section: "Avant le mariage", qui: [] }];
+    dessiner();
+  });
+  await page.click("[data-onglet=taches]");
+  await expect(page.locator(".maintenant-t .tache b")).toHaveText(["Allumer la cheminée", "Accueillir le DJ"]);
+  await expect(page.locator(".maintenant-t .badge-t").first()).toHaveText("⚠️ En retard");
+  await expect(page.locator("h3.sous").first()).toContainText("Avant le mariage");
+  await page.click('[data-vue-taches="lieu"]');
+  await expect(page.locator(".maintenant-t")).toHaveCount(0);
+  await expect(page.locator("h3.sous").first()).toContainText("Louise");
 });
