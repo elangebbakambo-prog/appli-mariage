@@ -647,6 +647,7 @@ test("Tâches : on voit avec qui on est, et on peut tous les wizzer", async ({ p
 });
 
 test("Tâches « dans l'ordre » : par jour et par heure, avec ce qui presse en premier", async ({ page }) => {
+  await page.clock.setFixedTime(new Date("2026-12-19T15:00:00"));   // loin de minuit : « dans 20 min » reste le même jour
   await page.goto("/?code=mariee");
   await expect(page.getByText("Salut")).toBeVisible();
   await page.evaluate(() => {
@@ -666,4 +667,81 @@ test("Tâches « dans l'ordre » : par jour et par heure, avec ce qui presse en 
   await page.click('[data-vue-taches="lieu"]');
   await expect(page.locator(".maintenant-t")).toHaveCount(0);
   await expect(page.locator("h3.sous").first()).toContainText("Louise");
+});
+
+// ---------- Hors connexion : ce qu'on fait sans réseau part tout seul quand ça capte ----------
+const CFG_RESEAU = `window.MARIAGE = { maries: "A & B", date: "2030-06-01", supabaseUrl: "https://test.supabase.co", supabaseKey: "x" };`;
+test("Sans réseau : une tâche cochée est gardée, puis envoyée quand le réseau revient", async ({ page }) => {
+  await page.route("**/config.js", r => r.fulfill({ contentType: "text/javascript", body: CFG_RESEAU }));
+  let reseau = true; const coches = [];
+  await page.route("https://test.supabase.co/**", r => {
+    const u = r.request().url();
+    if (u.includes("mon_espace")) return reseau ? r.fulfill({ contentType: "application/json", body: JSON.stringify({
+      moi: { prenom: "Léa", role: "Témoin", admin: false, groupes: [] }, moments: [], fiches: [], contacts: [], annuaire: [], invite: "ABC",
+      taches: [{ id: 7, titre: "Allumer la cheminée", section: "Vendredi", fait: coches.length > 0, qui: [] }] }) }) : r.abort();
+    if (u.includes("rpc/cocher")) { if (!reseau) return r.abort(); coches.push(JSON.parse(r.request().postData())); return r.fulfill({ contentType: "application/json", body: "true" }); }
+    r.fulfill({ contentType: "application/json", body: "null" });
+  });
+  await page.goto("/?code=lea");
+  await page.click("[data-onglet=taches]");
+  reseau = false;
+  await page.locator(".tache label", { hasText: "Allumer la cheminée" }).click();
+  await expect(page.locator(".toast")).toContainText("Pas de réseau");
+  expect(await page.evaluate(() => lireAttente().length)).toBe(1);
+  await expect(page.locator("[data-tache='7']")).toBeChecked();
+  reseau = true;
+  await page.evaluate(() => window.dispatchEvent(new Event("online")));
+  await expect.poll(() => coches.length).toBe(1);
+  expect(coches[0]).toMatchObject({ p_tache: 7, p_fait: true });
+  await expect.poll(() => page.evaluate(() => lireAttente().length)).toBe(0);
+  await expect(page.locator("[data-tache='7']")).toBeChecked();
+});
+
+test("Sans réseau : une photo du live est gardée sur le téléphone, puis part toute seule avec son heure", async ({ page }) => {
+  await page.route("**/config.js", r => r.fulfill({ contentType: "text/javascript", body: CFG_RESEAU }));
+  await page.addInitScript(() => localStorage.setItem("mariage-prenom", "Léa"));
+  let reseau = false; const posts = [], fichiers = [];
+  await page.route("https://test.supabase.co/**", r => {
+    const u = r.request().url();
+    if (u.includes("/storage/")) { if (!reseau) return r.abort(); fichiers.push(u); return r.fulfill({ contentType: "application/json", body: "{}" }); }
+    if (u.includes("live_poster")) { posts.push(JSON.parse(r.request().postData())); return r.fulfill({ contentType: "application/json", body: '"x"' }); }
+    if (u.includes("live_fil")) return reseau ? r.fulfill({ contentType: "application/json", body: JSON.stringify({ maintenant: new Date().toISOString(), posts: [] }) }) : r.abort();
+    reseau ? r.fulfill({ contentType: "application/json", body: "null" }) : r.abort();
+  });
+  await page.goto("/?invite=ABC");
+  await page.evaluate(async () => {
+    const b = await new Promise(ok => { const c = document.createElement("canvas"); c.width = c.height = 8; c.toBlob(ok, "image/jpeg"); });
+    await publier({ type: "photo", fichier: b, miniature: b });
+  });
+  await expect(page.locator(".envoi.attente")).toContainText("1 photo/vidéo attend le réseau");
+  expect(posts.length).toBe(0);
+  // L'appli est fermée puis rouverte : la photo est toujours là
+  await page.reload();
+  await expect(page.locator(".envoi.attente")).toBeVisible();
+  reseau = true;
+  await page.click("[data-vider-medias]");
+  await expect.poll(() => posts.length).toBe(1);
+  expect(fichiers.length).toBe(2);   // la miniature puis la photo
+  expect(posts[0].p_auteur).toBe("Léa");
+  expect(posts[0].p_pris_le).toBeTruthy();
+  await expect(page.locator(".envoi.attente")).toHaveCount(0);
+});
+
+test("Sans réseau : le fil du live déjà vu reste affiché", async ({ page }) => {
+  await page.route("**/config.js", r => r.fulfill({ contentType: "text/javascript", body: CFG_RESEAU }));
+  await page.addInitScript(() => localStorage.setItem("mariage-prenom", "Léa"));
+  let reseau = true; const now = new Date().toISOString();
+  await page.route("https://test.supabase.co/**", r => {
+    if (!reseau) return r.abort();
+    const u = r.request().url();
+    if (u.includes("live_fil")) return r.fulfill({ contentType: "application/json", body: JSON.stringify({ maintenant: now, posts: [
+      { id: "p1", auteur: "Max", type: "photo", fichier: "ABC/p1.jpg", miniature: "ABC/p1-m.jpg", cree_le: now }] }) });
+    r.fulfill({ contentType: "application/json", body: "null" });
+  });
+  await page.goto("/?invite=ABC");
+  await expect(page.locator(".vignette")).toHaveCount(1);
+  reseau = false;
+  await page.reload();
+  await expect(page.locator(".vignette")).toHaveCount(1);
+  await expect(page.locator(".vignette .qui")).toHaveText("Max");
 });

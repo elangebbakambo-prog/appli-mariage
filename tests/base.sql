@@ -87,6 +87,12 @@ begin
     if live_fil(inv, (f->>'maintenant')::timestamptz)->'posts'->0->>'cache' <> 'true' then
       raise exception 'ÉCHEC : les téléphones ne sont pas prévenus qu''un post est masqué'; end if;
 
+    -- Hors connexion : une photo envoyée en retard garde l'heure où elle a été prise (pas une date inventée)
+    p := live_poster(inv, 'Léa', 'photo', inv || '/' || gen_random_uuid() || '.jpg', inv || '/' || u || '-m.jpg', null, now() - interval '1 hour');
+    if (select (x->>'cree_le')::timestamptz from jsonb_array_elements(live_fil(inv)->'posts') x where x->>'id' = p::text) <> now() - interval '1 hour' then raise exception 'ÉCHEC : l''heure de la photo n''est pas gardée'; end if;
+    p := live_poster(inv, 'Léa', 'photo', inv || '/' || gen_random_uuid() || '.jpg', inv || '/' || u || '-m.jpg', null, now() + interval '3 days');
+    if (select (x->>'cree_le')::timestamptz from jsonb_array_elements(live_fil(inv)->'posts') x where x->>'id' = p::text) <> now() then raise exception 'ÉCHEC : une heure dans le futur est acceptée'; end if;
+
     for i in 1..15 loop
       perform live_poster(inv, 'Spam', 'photo', inv || '/' || gen_random_uuid() || '.jpg', inv || '/' || u || '-m.jpg');
     end loop;

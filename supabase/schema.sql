@@ -297,22 +297,26 @@ begin
 end $$;
 
 -- Publier un post (les fichiers ont déjà été envoyés dans le stockage)
+-- p_pris_le : l'heure où la photo a été prise (envoyée plus tard, faute de réseau) ; gardée si elle date de moins de 2 jours
+drop function if exists live_poster(text, text, text, text, text, text);
 create or replace function live_poster(p_code text, p_auteur text, p_type text,
-                                       p_fichier text, p_miniature text, p_texte text default null)
+                                       p_fichier text, p_miniature text, p_texte text default null,
+                                       p_pris_le timestamptz default null)
 returns uuid language plpgsql security definer set search_path = public as $$
-declare forme text; n uuid;
+declare forme text; n uuid; quand timestamptz;
 begin
   if not code_invites_ok(p_code) then raise exception 'code invités incorrect'; end if;
   forme := '^' || p_code || '/[0-9a-f-]{36}';
   if p_fichier !~ (forme || '\.(jpg|mp4|webm|mov)$') or p_miniature !~ (forme || '-m\.jpg$') then
     raise exception 'fichier invalide';
   end if;
-  -- Anti-spam : 15 posts maximum en 5 minutes pour un même prénom
-  if (select count(*) from posts where auteur = trim(p_auteur) and cree_le > now() - interval '5 minutes') >= 15 then
+  -- Anti-spam : 15 posts maximum en 5 minutes pour un même prénom (compté à l'envoi)
+  if (select count(*) from posts where auteur = trim(p_auteur) and maj > now() - interval '5 minutes') >= 15 then
     raise exception 'trop de posts, attends un peu';
   end if;
-  insert into posts (auteur, type, fichier, miniature, texte)
-    values (trim(p_auteur), p_type, p_fichier, p_miniature, nullif(trim(p_texte), ''))
+  quand := case when p_pris_le between now() - interval '2 days' and now() then p_pris_le else now() end;
+  insert into posts (auteur, type, fichier, miniature, texte, cree_le)
+    values (trim(p_auteur), p_type, p_fichier, p_miniature, nullif(trim(p_texte), ''), quand)
     returning id into n;
   return n;
 end $$;
@@ -327,9 +331,9 @@ begin
 end $$;
 
 revoke execute on function code_invites_ok(text), live_fil(text, timestamptz),
-  live_poster(text, text, text, text, text, text), live_cacher(text, uuid, boolean) from public;
+  live_poster(text, text, text, text, text, text, timestamptz), live_cacher(text, uuid, boolean) from public;
 grant execute on function code_invites_ok(text), live_fil(text, timestamptz),
-  live_poster(text, text, text, text, text, text), live_cacher(text, uuid, boolean) to anon, authenticated;
+  live_poster(text, text, text, text, text, text, timestamptz), live_cacher(text, uuid, boolean) to anon, authenticated;
 
 -- Le stockage des photos et vidéos (seulement sur Supabase : ignoré ailleurs)
 -- Public en lecture (les adresses sont impossibles à deviner), 20 Mo maximum par fichier.
@@ -927,7 +931,7 @@ end $$;
 create or replace function marquer_moment()
 returns trigger language plpgsql security definer set search_path = public as $$
 begin
-  select texte into new.moment from annonces where type = 'moment' and now() between cree_le and fin + interval '30 seconds' order by id desc limit 1;
+  select texte into new.moment from annonces where type = 'moment' and new.cree_le between cree_le and fin + interval '30 seconds' order by id desc limit 1;
   return new;
 end $$;
 revoke execute on function marquer_moment() from public, anon, authenticated;

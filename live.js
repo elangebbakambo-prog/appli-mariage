@@ -35,9 +35,22 @@ const urlMedia = chemin => DEMO_MODE || /^(blob|data):/.test(chemin) ? chemin : 
 const nouvelId = () => (crypto.randomUUID ? crypto.randomUUID()
   : "10000000-1000-4000-8000-100000000000".replace(/[018]/g, c => (c ^ crypto.getRandomValues(new Uint8Array(1))[0] & 15 >> c / 4).toString(16)));
 
+// ---------- Le fil gardé sur le téléphone : on le voit même sans réseau ----------
+const CLE_LIVE = "mariage-live-copie";
+(() => {
+  try {
+    const c = JSON.parse(STOCKAGE.getItem(CLE_LIVE) || "null");
+    if (c && c.invite === LIVE.invite && Array.isArray(c.posts)) { for (const p of c.posts) LIVE.posts.set(p.id, p); LIVE.restaure = true; }
+  } catch (e) {}
+})();
+function garderLive() {
+  try { STOCKAGE.setItem(CLE_LIVE, JSON.stringify({ invite: LIVE.invite, posts: postsTries().slice(-600) })); } catch (e) {}
+}
+
 // ---------- Charger le fil (seulement les nouveautés) ----------
 async function chargerLive(complet) {
   if (!LIVE.invite) return;
+  complet = complet || LIVE.restaure;   // après une copie du téléphone : on recharge tout une fois
   const avant = signatureLive();
   try {
     let r;
@@ -56,9 +69,10 @@ async function chargerLive(complet) {
       if (complet) LIVE.posts.clear();
       for (const p of r.posts) { if (p.cache) LIVE.posts.delete(p.id); else LIVE.posts.set(p.id, p); }
       fusionnerSocial(r, complet);
+      LIVE.restaure = false;
     }
   } catch (e) { LIVE.etat = LIVE.posts.size ? "" : "erreur"; }
-  if (signatureLive() !== avant) { dessiner(); majStorySocial(); }
+  if (signatureLive() !== avant) { if (!LIVE.restaure) garderLive(); dessiner(); majStorySocial(); }
 }
 const signatureLive = () => LIVE.etat + "|" + [...LIVE.posts.keys()].join(",") + "|" + signatureSocial();
 const postsTries = () => [...LIVE.posts.values()].sort((a, b) => String(a.cree_le).localeCompare(String(b.cree_le)));
@@ -81,6 +95,8 @@ function vueLive(invite) {
   return `${invite ? `<section class="bonjour">Salut <b>${esc(nom)}</b> 👋 <button class="lien" type="button" data-changer-prenom>Changer</button></section>` : ""}
     <div class="live-tete"><h2>Le live</h2><small>${L.length ? `${L.length} photo${L.length > 1 ? "s" : ""} et vidéo${L.length > 1 ? "s" : ""}` : ""}</small></div>
     ${envoi}
+    ${ATTENTE.medias ? `<div class="envoi attente"><span>📤 <b>${ATTENTE.medias}</b> ${ATTENTE.medias > 1 ? "photos/vidéos attendent" : "photo/vidéo attend"} le réseau : ${ATTENTE.medias > 1 ? "elles partiront" : "elle partira"} toute${ATTENTE.medias > 1 ? "s" : ""} seule${ATTENTE.medias > 1 ? "s" : ""} dès que ça capte.</span>
+      <button type="button" class="btn" data-vider-medias>Réessayer maintenant</button></div>` : ""}
     ${LIVE.etat === "erreur" ? `<p class="err">Impossible de charger le live : vérifie ta connexion.</p>` : ""}
     ${L.length ? bullesStories() : ""}
     ${L.length ? `<div class="grille">${L.map(p => `<button type="button" class="vignette" data-post="${esc(p.id)}" aria-label="${p.type === "video" ? "Vidéo" : "Photo"} de ${esc(p.auteur)}">
@@ -172,8 +188,11 @@ function envoyerFichier(chemin, blob, onp) {
     xhr.setRequestHeader("Content-Type", blob.type || "application/octet-stream");
     xhr.setRequestHeader("x-upsert", "false");
     if (onp) xhr.upload.onprogress = e => { if (e.lengthComputable) onp(Math.round(e.loaded / e.total * 100)); };
-    xhr.onload = () => xhr.status >= 200 && xhr.status < 300 ? ok() : ko(new Error(xhr.status + " " + xhr.responseText));
+    xhr.timeout = 180000;   // réseau trop lent : on garde le fichier et on réessaiera
+    xhr.onload = () => (xhr.status >= 200 && xhr.status < 300) || /Duplicate|already exists/i.test(xhr.responseText)
+      ? ok() : ko(new Error((xhr.status >= 500 ? "reseau " : "") + xhr.status + " " + xhr.responseText));
     xhr.onerror = () => ko(new Error("reseau"));
+    xhr.ontimeout = () => ko(new Error("timeout"));
     xhr.send(blob);
   });
 }
@@ -183,35 +202,54 @@ function majEnvoi(pct) {
   const t = document.getElementById("envoiPct"), b = document.getElementById("envoiBarre");
   if (t) t.textContent = pct; if (b) b.style.width = pct + "%";
 }
+// Envoie un post déjà préparé (fichiers puis enregistrement). m : { id, invite, auteur, type, ext, fichier, miniature, texte, pris_le }
+async function envoyerPost(m, onp) {
+  const base = m.invite + "/" + m.id;
+  await envoyerFichier(base + "-m.jpg", m.miniature);
+  await envoyerFichier(base + "." + m.ext, m.fichier, onp);
+  const corps = { p_code: m.invite, p_auteur: m.auteur, p_type: m.type, p_fichier: base + "." + m.ext, p_miniature: base + "-m.jpg", p_texte: m.texte || null };
+  // p_pris_le : une photo envoyée en retard garde l'heure où elle a été prise (et va dans le bon chapitre)
+  try { await rpc("live_poster", Object.assign({ p_pris_le: m.pris_le }, corps)); }
+  catch (e) { if (/PGRST202|404/.test(e.message)) await rpc("live_poster", corps); else throw e; }
+}
 async function publier({ type, fichier, miniature, texte }) {
   if (LIVE.envoi) return alerte("Un envoi est déjà en cours, patiente.");
   const auteur = prenomLive();
   if (!auteur) return dessiner();
-  const id = nouvelId(), base = LIVE.invite + "/" + id;
+  const id = nouvelId();
   const ext = type === "photo" ? "jpg" : /webm/.test(fichier.type) ? "webm" : /quicktime/.test(fichier.type) ? "mov" : "mp4";
-  LIVE.envoi = { pct: 0 };
+  const m = { id, invite: LIVE.invite, auteur, type, ext, fichier, miniature, texte: texte || null, pris_le: new Date().toISOString() };
   if (typeof onglet !== "undefined") onglet = "live";
+  if (DEMO_MODE) {
+    LIVE.demo.push({ id, auteur, type, fichier: URL.createObjectURL(fichier), miniature: URL.createObjectURL(miniature),
+      texte: texte || null, cree_le: m.pris_le });
+    alerte(type === "photo" ? "Photo postée ✅" : "Vidéo postée ✅");
+    await chargerLive(); return dessiner();
+  }
+  // Pas de réseau, ou d'autres envois attendent déjà : on garde sur le téléphone, ça partira tout seul
+  const garder = async () => {
+    try { await garderMedia(m); alerte("📤 Pas de réseau : c'est gardé sur ton téléphone, ça partira tout seul dès que ça capte."); }
+    catch (err) { alerte("Pas envoyé (réseau trop faible ?). Réessaie."); }
+    dessiner();
+  };
+  if (navigator.onLine === false || ATTENTE.medias) { await garder(); if (navigator.onLine !== false) relancerAttente(); return; }
+  LIVE.envoi = { pct: 0 };
   dessiner();
   try {
-    if (DEMO_MODE) {
-      LIVE.demo.push({ id, auteur, type, fichier: URL.createObjectURL(fichier), miniature: URL.createObjectURL(miniature),
-        texte: texte || null, cree_le: new Date().toISOString() });
-    } else {
-      await envoyerFichier(base + "-m.jpg", miniature);
-      await envoyerFichier(base + "." + ext, fichier, majEnvoi);
-      await rpc("live_poster", { p_code: LIVE.invite, p_auteur: auteur, p_type: type,
-        p_fichier: base + "." + ext, p_miniature: base + "-m.jpg", p_texte: texte || null });
-    }
+    await envoyerPost(m, majEnvoi);
     LIVE.envoi = null;
     alerte(type === "photo" ? "Photo postée ✅" : "Vidéo postée ✅");
     await chargerLive();
     dessiner();
   } catch (e) {
-    LIVE.envoi = null; dessiner();
+    LIVE.envoi = null;
+    if (estReseau(e)) return garder();
+    dessiner();
     alerte(/413|size|large/i.test(e.message) ? "Fichier trop lourd." : /trop de posts/.test(e.message) ? "Doucement 😄 Attends quelques minutes."
-      : "Pas envoyé (réseau trop faible ?). Réessaie.");
+      : "Pas envoyé. Réessaie.");
   }
 }
+document.addEventListener("click", e => { if (e.target.closest("[data-vider-medias]")) relancerAttente(); });
 
 // ---------- Les stories en plein écran ----------
 let story = null, storyMuet = true;

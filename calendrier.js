@@ -81,7 +81,12 @@ async function direDispo(id, v) {
   dessiner();
   alerte(v ? "C'est noté : tu es dispo ✅ Tu auras un rappel la veille et 1 h avant." : "C'est noté : pas dispo ❌");
   if (DEMO_MODE) return;
-  try { if (!(await rpc("dire_dispo", { p_code: code, p_moment: x.id, p_dispo: v }))) throw new Error("refusé"); garderCopie(); }
+  try {
+    const r = await rpcOuAttente("dire_dispo", { p_code: code, p_moment: x.id, p_dispo: v }, "dispo-" + x.id);
+    if (!r.attente && !r.r) throw new Error("refusé");
+    garderCopie();
+    if (r.attente) alerte("📶 Pas de réseau : ta réponse est gardée, elle partira toute seule.");
+  }
   catch (e) { x.ma_dispo = avant; dessiner(); alerte("Pas enregistré : vérifie ta connexion et réessaie."); }
 }
 document.addEventListener("click", e => {

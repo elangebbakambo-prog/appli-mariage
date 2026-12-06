@@ -28,15 +28,21 @@ let onglet = "programme";
 let erreur = "";
 
 // ---------- Accès aux données ----------
+// Réseau faible : au bout de 20 s on abandonne (sinon l'appli attend sans fin), et la copie du téléphone prend le relais
 async function rpc(nom, corps) {
-  const r = await fetch(CFG.supabaseUrl + "/rest/v1/rpc/" + nom, {
-    method: "POST",
-    headers: { apikey: CFG.supabaseKey, "Content-Type": "application/json" },
-    body: JSON.stringify(corps),
-    cache: "no-store"
-  });
-  if (!r.ok) throw new Error("Supabase " + r.status);
-  return r.json();
+  const stop = typeof AbortController !== "undefined" ? new AbortController() : null;
+  const minuteur = stop ? setTimeout(() => stop.abort(), 20000) : null;
+  try {
+    const r = await fetch(CFG.supabaseUrl + "/rest/v1/rpc/" + nom, {
+      method: "POST",
+      headers: { apikey: CFG.supabaseKey, "Content-Type": "application/json" },
+      body: JSON.stringify(corps),
+      cache: "no-store",
+      signal: stop ? stop.signal : undefined
+    });
+    if (!r.ok) throw new Error("Supabase " + r.status + " " + (await r.text().catch(() => "")).slice(0, 300));
+    return r.json();
+  } finally { if (minuteur) clearTimeout(minuteur); }
 }
 
 // Même règle que la fonction SQL concerne()
@@ -79,6 +85,7 @@ async function charger() {
   if (!code) { data = null; return dessiner(); }
   if (!data) { data = lireCopie(); if (data) dessiner(); }
   try {
+    await viderAttente();   // d'abord ce qui a été fait sans réseau, pour ne pas l'écraser
     const frais = DEMO_MODE ? demoEspace(code) : await rpc("mon_espace", { p_code: code });
     data = frais; horsLigne = false;
     erreur = data ? "" : "inconnu";
@@ -106,11 +113,12 @@ async function cocher(id, fait) {
     return;
   }
   try {
-    const ok = await rpc("cocher", { p_code: code, p_tache: id, p_fait: fait });
-    if (!ok) throw new Error("refusé");
+    const x = await rpcOuAttente("cocher", { p_code: code, p_tache: id, p_fait: fait }, "cocher-" + id);
+    if (x.attente) { dessiner(); return alerte("📶 Pas de réseau : c'est gardé, ça s'enregistrera tout seul dès que ça capte."); }
+    if (!x.r) throw new Error("refusé");
   } catch (e) {
     t.fait = !fait; garderCopie(); dessiner();
-    alerte("Pas enregistré : vérifie ta connexion et réessaie.");
+    alerte("Pas enregistré, réessaie.");
   }
 }
 
@@ -261,7 +269,7 @@ function dessiner() {
   const vue = onglet === "calendrier" ? vueCalendrier() : onglet === "contacts" ? vueContacts() : onglet === "photos" ? vuePhotos() : onglet === "taches" ? vueTaches() : onglet === "equipe" ? carteQr() + carteEcran() + vueEquipe()
     : onglet === "live" ? carteSouvenirs() + vueLive(false) : onglet === "fiches" ? vueLivreAdmin() + vueFiches(data.fiches) + carteLivreOr() : vueProgramme();
   app.innerHTML = `${entete()}
-    ${horsLigne ? `<p class="horsligne">Pas de réseau : tu vois la dernière version enregistrée.</p>` : ""}
+    ${horsLigne ? `<p class="horsligne">📶 Pas de réseau : tu vois la dernière version enregistrée.${lireAttente().length ? ` ${lireAttente().length} changement${lireAttente().length > 1 ? "s" : ""} partira${lireAttente().length > 1 ? "ont" : ""} dès que ça capte.` : ""}</p>` : ""}
     ${bandeauInstall()}
     <section class="bonjour">${avatar(data.moi, 46, 'data-photo=""')}<div>Salut <b>${esc(data.moi.prenom)}</b> <span class="pastille ${data.moi.admin ? "or" : ""}">${esc(data.moi.role)}</span>
       ${data.moi.photo ? "" : `<button type="button" class="lien" data-photo="">📷 Ajoute ta photo</button>`}</div><div class="boutons-bonjour">${boutonWizz()}${boutonAnnonce()}</div></section>

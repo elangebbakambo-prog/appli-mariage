@@ -104,7 +104,7 @@ function filCommentaires(C, admin) {
   const racines = C.filter(c => !c.r || !ids.has(String(c.r)));
   const ligne = (c, rep) => {
     const L = LIVE.likes.get(String(c.id)), n = L ? L.size : 0, moi = !!(L && L.has(String(prenomLive()).toLowerCase())), tmp = String(c.id).startsWith("tmp");
-    return `<li class="${rep ? "rep" : ""}"><span class="st-com-txt"><b>${esc(c.a)}</b> ${esc(c.t)}</span>
+    return `<li class="${rep ? "rep" : ""}"><span class="st-com-txt"><b>${esc(c.a)}</b> ${esc(c.t)}${c.attente ? ` <small title="Partira dès que ça capte">⏳</small>` : ""}</span>
       <span class="st-com-act">${tmp ? "" : `<button type="button" class="st-like ${moi ? "on" : ""}" data-like-com="${esc(c.id)}" aria-pressed="${moi}" aria-label="J'aime ce commentaire">${moi ? "❤️" : "🤍"}${n ? `<small>${n}</small>` : ""}</button>
         <button type="button" class="st-repondre" data-repondre="${esc(c.id)}" data-repondre-a="${esc(c.a)}">Répondre</button>`}
         ${admin && !tmp ? `<button type="button" class="st-com-x" data-com-cacher="${esc(c.id)}" aria-label="Masquer ce commentaire">🚫</button>` : ""}</span></li>`;
@@ -165,7 +165,7 @@ async function reagir(id, e, btn) {
   redessinerPied(); dessiner();
   if (nouveau && btn) popEmoji(nouveau, btn);
   if (DEMO_MODE) { (LIVE.demoReac = LIVE.demoReac || []).push({ p: id, a, e: nouveau || null }); return; }
-  try { if (!(await rpc("live_reagir", { p_code: LIVE.invite, p_post: id, p_auteur: a, p_emoji: nouveau || null }))) throw 0; }
+  try { const x = await rpcOuAttente("live_reagir", { p_code: LIVE.invite, p_post: id, p_auteur: a, p_emoji: nouveau || null }, "reac-" + id); if (!x.attente && !x.r) throw 0; }
   catch (err) { if (avant) m.set(k, { a, e: avant }); else m.delete(k); redessinerPied(); alerte("Pas envoyé, réessaie."); }
 }
 async function commenter(id, t, reponse) {
@@ -175,7 +175,9 @@ async function commenter(id, t, reponse) {
   LIVE.coms.set(tmp.id, tmp); redessinerPied(); dessiner();
   if (DEMO_MODE) { LIVE.coms.delete(tmp.id); const c = Object.assign({}, tmp, { id: "d" + Date.now() }); (LIVE.demoComs = LIVE.demoComs || []).push(c); LIVE.coms.set(String(c.id), c); redessinerPied(); return; }
   try {
-    const n = await rpc("live_commenter", { p_code: LIVE.invite, p_post: id, p_auteur: a, p_texte: tmp.t, p_reponse: reponse ? Number(reponse) : null });
+    const x = await rpcOuAttente("live_commenter", { p_code: LIVE.invite, p_post: id, p_auteur: a, p_texte: tmp.t, p_reponse: reponse ? Number(reponse) : null }, null, tmp.id);
+    if (x.attente) { tmp.attente = true; redessinerPied(); return alerte("📶 Pas de réseau : ton commentaire partira tout seul dès que ça capte."); }
+    const n = x.r;
     if (!n) throw 0;
     LIVE.coms.delete(tmp.id); LIVE.coms.set(String(n), Object.assign(tmp, { id: n }));
   } catch (err) { LIVE.coms.delete(tmp.id); alerte("Commentaire pas envoyé, réessaie."); }
@@ -195,6 +197,6 @@ async function likerCom(cid, btn) {
   redessinerPied();
   if (on && btn) popEmoji("❤️", btn);
   if (DEMO_MODE) return;
-  try { if (!(await rpc("live_liker_com", { p_code: LIVE.invite, p_com: Number(cid), p_auteur: a, p_on: on }))) throw 0; }
+  try { const x = await rpcOuAttente("live_liker_com", { p_code: LIVE.invite, p_com: Number(cid), p_auteur: a, p_on: on }, "like-" + cid); if (!x.attente && !x.r) throw 0; }
   catch (e) { if (on) m.delete(cle); else m.set(cle, a); redessinerPied(); alerte("Pas envoyé, réessaie."); }
 }

@@ -154,7 +154,11 @@ document.addEventListener("submit", async e => {
   if (!t) return;
   try {
     if (DEMO_MODE) (window.DEMO.livre = window.DEMO.livre || []).push({ auteur: prenomLive(), texte: t, cree_le: new Date().toISOString() });
-    else if (!await rpc("livre_or_ecrire", { p_invite: LIVE.invite, p_auteur: prenomLive(), p_texte: t })) throw new Error("refusé");
+    else {
+      const x = await rpcOuAttente("livre_or_ecrire", { p_invite: LIVE.invite, p_auteur: prenomLive(), p_texte: t });
+      if (x.attente) { c.value = ""; return alerte("💌 Merci ! Pas de réseau : ton mot partira tout seul dès que ça capte."); }
+      if (!x.r) throw new Error("refusé");
+    }
     c.value = ""; alerte("💌 Merci ! Ton mot est bien envoyé aux mariés.");
     chargerLivre();
   } catch (err) { alerte(/trop/.test(err.message) ? "Tu as déjà écrit plusieurs mots, attends un peu 😊" : "Pas envoyé : vérifie ta connexion."); }
