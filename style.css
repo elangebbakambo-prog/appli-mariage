@@ -653,3 +653,8 @@ details.avec p { display: flex; flex-wrap: wrap; gap: 5px; margin: 8px 0; }
 .maintenant-t { margin-bottom: 14px; }
 .maintenant-t h3 { margin: 0 0 8px; color: var(--rouge-vif); }
 .sans-h { margin: 10px 4px 6px; color: rgba(255,255,255,.75); }
+
+/* Wizz : secours par SMS quand internet ne passe pas */
+.wz-sms { text-align: center; margin: 14px 0 0; }
+.wz-sms .lien { margin: 0; }
+a[data-sms] { display: block; text-align: center; text-decoration: none; margin: 12px 0; }

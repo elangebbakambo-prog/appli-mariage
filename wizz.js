@@ -34,7 +34,8 @@ function composerWizz() {
     <form id="formWizz" class="wz-form">
       <input id="champWizz" maxlength="140" placeholder="Ou écris ton message (ex. Viens au vestiaire)" autocomplete="off" enterkeyhint="send">
       <button class="btn plein" type="submit">Envoyer ⚡</button>
-    </form>`;
+    </form>
+    <p class="wz-sms"><button type="button" class="lien" data-wizz-sms>📱 Pas de réseau ? Envoyer plutôt par SMS</button></p>`;
 }
 function majChoixWizz() {
   document.querySelectorAll("[data-wizz-pour]").forEach(b => {
@@ -54,11 +55,43 @@ async function envoyerWizz(message) {
       cibles.forEach(p => (window.DEMO.wizz = window.DEMO.wizz || []).push({ pour: p.prenom, de: data.moi.prenom, message: msg }));
       n = cibles.length;
       if (cibles[0]) setTimeout(() => alerte(cibles[0].prenom + " : J'arrive 🏃"), 2500);   // réponse simulée
-    } else n = await rpc("envoyer_wizz", { p_code: code, p_pour: pour, p_message: msg });
+    } else if (navigator.onLine === false) throw new TypeError("hors ligne");
+    else n = await rpc("envoyer_wizz", { p_code: code, p_pour: pour, p_message: msg });
     fermerPopupTable(); WIZZ.choix.clear(); WIZZ.lieu = "";
     alerte(n ? `⚡ Wizz envoyé à ${n} personne${n > 1 ? "s" : ""}` : "Personne à wizzer dans ce choix.");
     if (navigator.vibrate) navigator.vibrate(60);
-  } catch (e) { alerte(/trop de wizz/.test(e.message) ? "Doucement 😄 Trop de wizz d'un coup." : "Pas envoyé : vérifie ta connexion."); }
+  } catch (e) {
+    if (/trop de wizz/.test(e.message)) return alerte("Doucement 😄 Trop de wizz d'un coup.");
+    popupTable(secoursSms(pour, msg, true), "Envoyer par SMS");   // pas d'internet : le SMS passe souvent quand même
+  }
+}
+
+// ---------- Secours : le wizz par SMS ----------
+// Le SMS passe avec très peu de réseau, même quand internet ne marche pas. On prend les numéros que la personne voit déjà
+// (onglet Numéros), jamais d'autres. Ceux dont on n'a pas le numéro sont listés.
+const normNom = t => String(t || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().trim();
+function numeroDe(prenom) {
+  const n = normNom(prenom);
+  const c = ((data && data.contacts) || []).find(x => x.tel && normNom(String(x.nom).split(/[\s(]/)[0]) === n)
+    || ((data && data.equipe) || []).find(x => x.tel && normNom(x.prenom) === n);
+  return c ? String(c.tel).replace(/[^\d+]/g, "") : "";
+}
+function lienSms(numeros, texte) {
+  const corps = encodeURIComponent(texte);
+  if (iOS) return numeros.length > 1 ? `sms:/open?addresses=${numeros.join(",")}&body=${corps}` : `sms:${numeros[0] || ""}&body=${corps}`;
+  return `sms:${numeros.join(",")}?body=${corps}`;
+}
+function secoursSms(pour, msg, echec) {
+  const A = (data && data.annuaire) || [], moi = data && data.moi ? data.moi.prenom : "";
+  const gens = A.filter(p => p.prenom !== moi && pour.some(x => x === p.prenom || (p.groupes || []).includes(x))).map(p => p.prenom);
+  const avec = gens.filter(numeroDe), sans = gens.filter(p => !numeroDe(p));
+  const texte = `⚡ Wizz de ${moi} : ${msg}`;
+  return `<h2>📱 Envoyer par SMS</h2>
+    ${echec ? `<p>📶 Pas d'internet : le wizz n'est pas parti. Le SMS, lui, passe souvent quand même.</p>` : ""}
+    <p class="petit">Message : « ${esc(texte)} »</p>
+    ${avec.length ? `<a class="btn plein" data-sms href="${esc(lienSms(avec.map(numeroDe), texte))}">📱 Envoyer le SMS à ${esc(avec.join(", "))}</a>`
+      : `<a class="btn plein" data-sms href="${esc(lienSms([], texte))}">📱 Ouvrir le SMS (choisis le destinataire)</a>`}
+    ${sans.length ? `<p class="petit">Je n'ai pas le numéro de : ${esc(sans.join(", "))}. Ajoute-les toi-même dans le SMS.</p>` : ""}`;
 }
 document.addEventListener("click", e => {
   if (e.target.closest("[data-wizz-ouvrir]")) { WIZZ.choix.clear(); WIZZ.lieu = ""; return popupTable(composerWizz(), "Envoyer un wizz"); }
@@ -72,6 +105,11 @@ document.addEventListener("click", e => {
   if (p) { const v = p.dataset.wizzPour; WIZZ.choix.has(v) ? WIZZ.choix.delete(v) : WIZZ.choix.add(v); return majChoixWizz(); }
   const m = e.target.closest("[data-wizz-msg]");
   if (m) return envoyerWizz(m.dataset.wizzMsg);
+  if (e.target.closest("[data-wizz-sms]")) {
+    if (!WIZZ.choix.size) return alerte("Choisis d'abord à qui.");
+    const t = (document.getElementById("champWizz").value.trim() || "Besoin de toi ici 🙏");
+    return popupTable(secoursSms([...WIZZ.choix], WIZZ.lieu ? t + "\n📍 " + WIZZ.lieu : t, false), "Envoyer par SMS");
+  }
   const r = e.target.closest("[data-wizz-rep]");
   if (r) return repondreWizz(r.dataset.wizzRep);
 });

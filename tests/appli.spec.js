@@ -745,3 +745,24 @@ test("Sans réseau : le fil du live déjà vu reste affiché", async ({ page }) 
   await expect(page.locator(".vignette")).toHaveCount(1);
   await expect(page.locator(".vignette .qui")).toHaveText("Max");
 });
+
+test("Pas d'internet : le wizz propose un SMS avec les numéros connus", async ({ page }) => {
+  await page.route("**/config.js", r => r.fulfill({ contentType: "text/javascript", body: CFG_RESEAU }));
+  await page.route("https://test.supabase.co/**", r => {
+    const u = r.request().url();
+    if (u.includes("mon_espace")) return r.fulfill({ contentType: "application/json", body: JSON.stringify({
+      moi: { prenom: "Léa", role: "Témoin", admin: false, groupes: ["Team"] }, moments: [], fiches: [], taches: [], invite: "ABC",
+      annuaire: [{ prenom: "Léa", groupes: ["Team"] }, { prenom: "Élodie", groupes: ["Team"] }, { prenom: "Max", groupes: ["Team"] }],
+      contacts: [{ section: "Team", nom: "Elodie", role: "Témoin", tel: "06 11 22 33 44" }] }) });
+    if (u.includes("envoyer_wizz")) return r.abort();
+    r.fulfill({ contentType: "application/json", body: "null" });
+  });
+  await page.goto("/?code=lea");
+  await page.click("[data-wizz-ouvrir]");
+  await page.click('[data-wizz-pour="Team"]');
+  await page.click('[data-wizz-msg="Tu es où ?"]');
+  const sms = page.locator("a[data-sms]");
+  await expect(sms).toContainText("Élodie");
+  expect(await sms.getAttribute("href")).toMatch(/^sms:0611223344\?body=.*Wizz%20de%20L%C3%A9a/);
+  await expect(page.getByText("Je n'ai pas le numéro de : Max")).toBeVisible();
+});
