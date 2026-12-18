@@ -78,7 +78,7 @@ async function envoyerAnnonce(type, texte) {
 }
 
 // ---------- Notifications des invités (pour les annonces et les Moments) ----------
-const notifInviteGardee = () => { try { return JSON.parse(STOCKAGE.getItem("mariage-notif-invite") || "null"); } catch (e) { return null; } };
+const notifInviteGardee = () => { try { return JSON.parse(STOCKAGE.getItem("mariage-notif-invite2") || "null"); } catch (e) { return null; } };
 let notifInviteOccupe = false;
 function bandeauNotifInvite() {
   if (DEMO_MODE || !CFG.vapidPub || !LIVE.invite) return "";
@@ -99,10 +99,9 @@ async function activerNotifInvite() {
   try {
     if (perm !== "granted") throw new Error("refus");
     const reg = await navigator.serviceWorker.ready;
-    let sub = await reg.pushManager.getSubscription();
-    if (!sub) sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64uVersOctets(CFG.vapidPub) });
+    const sub = await abonnementNeuf(reg);
     if (!await rpc("push_invite_enregistrer", { p_invite: LIVE.invite, p_sub: sub.toJSON(), p_prenom: prenomLive() })) throw new Error("refusé");
-    STOCKAGE.setItem("mariage-notif-invite", JSON.stringify({ e: sub.endpoint, invite: LIVE.invite }));
+    STOCKAGE.setItem("mariage-notif-invite2", JSON.stringify({ e: sub.endpoint, invite: LIVE.invite }));
     reg.showNotification("🔔 C'est activé !", { body: "Tu seras prévenu des moments forts du mariage.", icon: "icon-192.png", tag: "notif-test" }).catch(() => {});
   } catch (e) { if (e.message !== "refus") alerte("L'activation a échoué. Réessaie."); }
   notifInviteOccupe = false; dessiner();

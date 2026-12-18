@@ -203,7 +203,9 @@ document.addEventListener("visibilitychange", () => { if (!document.hidden) veri
 // ---------- Notifications : le wizz sonne même téléphone verrouillé (comme l'appli Vegas) ----------
 const iOS = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
 const enApp = () => { try { return matchMedia("(display-mode: standalone)").matches || navigator.standalone === true; } catch (e) { return false; } };
-const notifGardee = () => { try { return JSON.parse(STOCKAGE.getItem("mariage-notif") || "null"); } catch (e) { return null; } };
+// « mariage-notif2 » : nouvelle clé (déc. 2026) pour que tout le monde réactive une fois ses notifications
+const CLE_NOTIF = "mariage-notif2";
+const notifGardee = () => { try { return JSON.parse(STOCKAGE.getItem(CLE_NOTIF) || "null"); } catch (e) { return null; } };
 let notifOccupe = false, notifMsg = "";
 function etatNotif() {
   if (DEMO_MODE || !CFG.vapidPub) return "cache";
@@ -218,11 +220,26 @@ function bandeauNotif() {
   if (e === "cache" || e === "on" || e === "impossible") return "";
   if (e === "installer") return `<p class="notif-barre">🔔 Pour recevoir les wizz même téléphone verrouillé : ajoute l'appli à l'écran d'accueil (Safari → Partager → « Sur l'écran d'accueil »), puis ouvre-la depuis l'icône.</p>`;
   if (e === "bloque") return `<p class="notif-barre">🔕 Notifications bloquées. Pour les réactiver : Réglages du téléphone → Notifications → Mariage (ou Chrome).</p>`;
-  return `<div class="notif-barre"><span>🔔 Reçois les wizz, les annonces et tes rappels (10 min avant chaque moment), même téléphone verrouillé.</span>
-    <button type="button" class="btn plein" data-notif-on ${notifOccupe ? "disabled" : ""}>${notifOccupe ? "Activation…" : "Activer"}</button>
+  const deja = Notification.permission === "granted";
+  return `<div class="notif-barre"><span>${deja ? "🔔 <b>Réactive tes notifications</b> pour recevoir les wizz et tes rappels samedi, même téléphone verrouillé." : "🔔 Reçois les wizz, les annonces et tes rappels (10 min avant chaque moment), même téléphone verrouillé."}</span>
+    <button type="button" class="btn plein" data-notif-on ${notifOccupe ? "disabled" : ""}>${notifOccupe ? "Activation…" : deja ? "Réactiver" : "Activer"}</button>
     ${notifMsg ? `<small class="err">${esc(notifMsg)}</small>` : ""}</div>`;
 }
 const b64uVersOctets = s => { const t = s.replace(/-/g, "+").replace(/_/g, "/"); const b = atob(t + "=".repeat((4 - t.length % 4) % 4)); return Uint8Array.from(b, c => c.charCodeAt(0)); };
+// Abonnement neuf : on jette l'ancien (il a pu expirer sans prévenir) et on en crée un nouveau
+async function abonnementNeuf(reg) {
+  const vieux = await reg.pushManager.getSubscription();
+  if (vieux) { try { await vieux.unsubscribe(); } catch (e) {} }
+  return reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64uVersOctets(CFG.vapidPub) });
+}
+// Vrai test : le serveur envoie une notification à ce téléphone (comme un wizz)
+async function testerNotifServeur(reg) {
+  try { return await rpc("push_tester", { p_code: code }); }
+  catch (e) {   // ancienne base (push_tester absent) : test local seulement
+    reg.showNotification("🔔 Notifications activées", { body: "Tu recevras les wizz même téléphone verrouillé.", icon: "icon-192.png", tag: "notif-test" }).catch(() => {});
+    return null;
+  }
+}
 async function activerNotif() {
   notifMsg = ""; notifOccupe = true; dessiner();
   let perm;
@@ -230,21 +247,33 @@ async function activerNotif() {
   if (perm !== "granted") { notifOccupe = false; notifMsg = perm === "denied" ? "" : "Il faut accepter les notifications."; return dessiner(); }
   try {
     const reg = await navigator.serviceWorker.ready;
-    let sub = await reg.pushManager.getSubscription();
-    if (!sub) sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64uVersOctets(CFG.vapidPub) });
+    const sub = await abonnementNeuf(reg);
     if (!await rpc("push_enregistrer", { p_code: code, p_sub: sub.toJSON() })) throw new Error("refusé");
-    STOCKAGE.setItem("mariage-notif", JSON.stringify({ e: sub.endpoint, code }));
-    reg.showNotification("🔔 Notifications activées", { body: "Tu recevras les wizz même téléphone verrouillé.", icon: "icon-192.png", tag: "notif-test" }).catch(() => {});
+    STOCKAGE.setItem(CLE_NOTIF, JSON.stringify({ e: sub.endpoint, code }));
+    const n = await testerNotifServeur(reg);
+    alerte(n === null ? "🔔 Notifications activées." : "🔔 C'est activé ! Une notification de test arrive dans quelques secondes.");
   } catch (e) { notifMsg = "L'activation a échoué. Réessaie."; }
   notifOccupe = false; dessiner();
 }
+// Menu → « Tester mes notifications » : le serveur envoie une notification à ce téléphone
+async function testerNotif() {
+  if (etatNotif() !== "on") return activerNotif();
+  try {
+    const n = await testerNotifServeur(await navigator.serviceWorker.ready);
+    alerte(n === null ? "Test envoyé." : n > 0 ? "🔔 Test envoyé : la notification arrive dans quelques secondes. Rien ? Appuie sur « Réactiver »."
+      : "Ce téléphone n'est pas enregistré : réactive les notifications.");
+    if (n === 0) { STOCKAGE.removeItem(CLE_NOTIF); dessiner(); }
+  } catch (e) { alerte("Pas de réseau : réessaie."); }
+}
+document.addEventListener("click", e => { if (e.target.closest("[data-notif-test]")) testerNotif(); });
+
 // Si le téléphone a renouvelé son abonnement, on le remet à jour sans rien demander
 async function resyncNotif() {
   if (etatNotif() !== "on") return;
   try {
     const reg = await navigator.serviceWorker.ready, sub = await reg.pushManager.getSubscription(), g = notifGardee();
-    if (!sub) { STOCKAGE.removeItem("mariage-notif"); return dessiner(); }
-    if (g.e !== sub.endpoint) { await rpc("push_enregistrer", { p_code: code, p_sub: sub.toJSON() }); STOCKAGE.setItem("mariage-notif", JSON.stringify({ e: sub.endpoint, code })); }
+    if (!sub) { STOCKAGE.removeItem(CLE_NOTIF); return dessiner(); }
+    if (g.e !== sub.endpoint) { await rpc("push_enregistrer", { p_code: code, p_sub: sub.toJSON() }); STOCKAGE.setItem(CLE_NOTIF, JSON.stringify({ e: sub.endpoint, code })); }
   } catch (e) {}
 }
 document.addEventListener("click", e => { if (e.target.closest("[data-notif-on]")) activerNotif(); });

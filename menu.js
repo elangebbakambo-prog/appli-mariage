@@ -45,6 +45,7 @@ function entrees() {
     it("👥", "Équipe et liens", "o:equipe"); it("📺", "Écran géant", "ecran"); it("📦", "Télécharger les souvenirs", "souvenirs");
   }
   if (bandeauNotif()) { sec("Réglages"); it("🔔", "Activer les notifications", "notif"); }
+  else if (etatNotif() === "on") { sec("Réglages"); it("🔔", "Tester mes notifications", "notif-test"); }
   return E;
 }
 function remplirMenu() {
@@ -98,6 +99,7 @@ function aller(act) {
   if (act === "annonce") { const b = document.querySelector("[data-annonce-ouvrir]"); return b && b.click(); }
   if (act === "ecran") { allerOnglet("equipe"); return montrer(".ecran-carte"); }
   if (act === "souvenirs") { allerOnglet("live"); return montrer(".souvenirs"); }
+  if (act === "notif-test") return testerNotif();
   if (act === "notif") { window.scrollTo({ top: 0, behavior: "smooth" }); return montrer(".notif-barre"); }
 }
 document.addEventListener("click", e => { const b = e.target.closest("[data-aller]"); if (b) aller(b.dataset.aller); });

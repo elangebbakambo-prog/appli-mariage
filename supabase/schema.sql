@@ -668,6 +668,22 @@ exception when others then
 end $$;
 revoke execute on function wizz_notifier() from public, anon, authenticated;
 
+-- Tester ses notifications : le serveur envoie une notification aux téléphones de la personne (comme un wizz).
+-- Renvoie le nombre de téléphones enregistrés (0 = il faut réactiver).
+create or replace function push_tester(p_code text)
+returns int language plpgsql security definer set search_path = public as $$
+declare m personnes; s jsonb;
+begin
+  select * into m from personnes where code = p_code;
+  if not found then return -1; end if;
+  select jsonb_agg(sub) into s from push_abonnes where personne_id = m.id;
+  if s is null then return 0; end if;
+  perform notifier(s, '🔔 Notifications OK', 'Tu recevras les wizz et tes rappels même téléphone verrouillé.', 'notif-test', true);
+  return jsonb_array_length(s);
+end $$;
+revoke execute on function push_tester(text) from public;
+grant  execute on function push_tester(text) to anon, authenticated;
+
 create or replace function est_admin(p_code text)
 returns boolean language sql stable security definer set search_path = public as $$
   select exists (select 1 from personnes where code = p_code and admin);
