@@ -2,11 +2,11 @@
 // Pages et fichiers : on essaie le réseau d'abord (toujours la dernière version), sinon la copie gardée.
 // Réseau faible : si le réseau ne répond pas en 4 s, on montre tout de suite la copie (et elle se met à jour derrière).
 // Les miniatures du live sont gardées aussi (le fil s'affiche sans réseau). Les appels à Supabase ne sont jamais gardés.
-const CACHE = "mariage-v37", MINIS = "mariage-minis";
+const CACHE = "mariage-v38", MINIS = "mariage-minis";
 const FICHIERS = ["./", "index.html", "style.css", "app.js", "config.js", "demo.js", "live.js", "social.js", "infos.js", "wizz.js", "annonces.js", "souvenirs.js", "menu.js", "photos.js", "contacts.js", "calendrier.js", "attente.js", "vendor/qrcode.js", "manifest.webmanifest", "icon-192.png"];
 
 self.addEventListener("install", e => {
-  e.waitUntil(caches.open(CACHE).then(c => c.addAll(FICHIERS)).then(() => self.skipWaiting()));
+  e.waitUntil(caches.open(CACHE).then(c => c.addAll(FICHIERS.map(f => new Request(f, { cache: "reload" })))).then(() => self.skipWaiting()));
 });
 self.addEventListener("activate", e => {
   e.waitUntil(caches.keys().then(k => Promise.all(k.filter(n => n !== CACHE && n !== MINIS).map(n => caches.delete(n)))).then(() => self.clients.claim()));

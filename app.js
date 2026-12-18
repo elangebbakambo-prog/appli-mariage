@@ -328,7 +328,17 @@ setInterval(() => { if (jourJ() <= 0 && ((data && onglet === "programme") || (mo
 // Le live : les nouveaux posts toutes les 15 s (seulement les nouveautés, c'est tout petit)
 setInterval(() => { if (!document.hidden && !story && (modeInvite() || (data && onglet === "live"))) chargerLive(); }, 15000);
 
-if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
+// Mise à jour : dès qu'une nouvelle version de l'appli est installée, on recharge la page une fois (sinon l'iPhone garde l'ancienne)
+const VERSION = "v38 · 18 déc.";
+if ("serviceWorker" in navigator) {
+  const avaitUnSW = !!navigator.serviceWorker.controller;
+  let recharge = false;
+  navigator.serviceWorker.addEventListener("controllerchange", () => { if (avaitUnSW && !recharge) { recharge = true; location.reload(); } });
+  navigator.serviceWorker.register("sw.js", { updateViaCache: "none" }).then(reg => {
+    reg.update().catch(() => {});
+    document.addEventListener("visibilitychange", () => { if (!document.hidden) reg.update().catch(() => {}); });
+  }).catch(() => {});
+}
 
 // « Avec qui ? » : les personnes sur la même tâche (ou le même moment), et un bouton pour toutes les wizzer
 function avecQui(liste) {

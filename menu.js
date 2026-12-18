@@ -58,6 +58,7 @@ function remplirMenu() {
     html += `<li><button type="button" data-aller="${esc(e.act)}" ${e.act === actif ? 'aria-current="page"' : ""}><i aria-hidden="true">${esc(e.ico)}</i><span>${esc(e.nom)}</span>${e.extra ? `<b>${esc(e.extra)}</b>` : ""}</button></li>`;
   }
   if (ouvert) html += "</ul>";
+  html += `<p class="tr-version">${esc(typeof VERSION !== "undefined" ? VERSION : "")}</p>`;
   box.innerHTML = html;
 }
 function ouvrirMenu() {
