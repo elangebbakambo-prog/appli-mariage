@@ -562,7 +562,7 @@ create table if not exists push_abonnes (
 );
 create table if not exists push_cfg (
   id      int primary key default 1 check (id = 1),
-  url     text not null,     -- adresse du relais (fonction vegas-push)
+  url     text not null,     -- adresse du relais (fonction mariage-push de ce projet ; « Verify JWT » désactivé)
   pub     text not null,     -- clé publique VAPID (aussi dans config.js)
   priv    text not null,     -- clé privée VAPID : SECRÈTE
   subject text not null
